@@ -821,6 +821,8 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('gearCard2Title').textContent = t('gearCard2Title');
     document.getElementById('gearCard3Title').textContent = t('gearCard3Title');
     document.getElementById('gearChainHelp').textContent = t('gearChainHelp');
+    document.getElementById('btnChainAutoConnect').textContent = t('chainAutoConnect');
+    document.getElementById('btnChainAutoConnect').title = t('chainAutoConnectHint');
 
     document.getElementById('lblCtxName').textContent = t('ctxNameLabel');
     document.getElementById('ctxNameInput').placeholder = t('gearNamePlaceholder');
@@ -1102,7 +1104,7 @@ import { escapeHtml } from './ui/dom.js';
   function chainIssues(order, kinds) {
     const N = state.gearNodes, out = [];
     const lbl = i => `#${i + 1}`;
-    const f = (key, a, b, extra = {}) => Object.entries({ a: lbl(a), b: lbl(b), ...extra }).reduce((str, [k, v]) => str.replace('{' + k + '}', v), t(key));
+    const f = (key, a, b, extra = {}) => Object.entries({ a: lbl(a), b: lbl(b), ...extra }).reduce((str, [k, v]) => str.split('{' + k + '}').join(v), t(key));
     kinds.forEach((k, idx) => {
       const a = order[idx], b = order[idx + 1], A = N[a], B = N[b];
       if (k === 'mesh') {
@@ -1167,7 +1169,9 @@ import { escapeHtml } from './ui/dom.js';
     }).join('');
     const err = document.getElementById('gearChainErrors');
     const errs = issues.filter(x => x.level !== 'warning'), warns = issues.filter(x => x.level === 'warning');
-    err.innerHTML = (branched ? `<p class="mb-note">${escapeHtml(t('chainBranchNote'))}</p>` : '') +
+    const note = chainAutoNote ? `<div class="callout callout--success mb-warn">${escapeHtml(chainAutoNote)}</div>` : '';
+    chainAutoNote = '';
+    err.innerHTML = note + (branched ? `<p class="mb-note">${escapeHtml(t('chainBranchNote'))}</p>` : '') +
       (errs.length ? `<div class="callout callout--danger mb-warn">${errs.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
       (warns.length ? `<div class="callout callout--warning mb-warn">${warns.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
       (!errs.length && !warns.length ? `<p class="mb-note">${escapeHtml(t('chainOk'))}</p>` : '');
@@ -1218,6 +1222,31 @@ import { escapeHtml } from './ui/dom.js';
     const btn = document.querySelector(`#gearChainList [data-cact="${to < from ? 'up' : 'down'}"][data-pos="${to}"]`);
     if (btn && !btn.disabled) btn.focus();
   }
+  // 一鍵連接：照列表順序，相鄰兩個依類型自動選連接方式，並重新排位置（不重疊）
+  //   同 DP 齒輪 → 咬合；皮帶輪 → 皮帶；同鏈號鏈輪 → 鏈條；其他組合 → 同軸（複合傳動的下一級）
+  function autoConnectChain() {
+    const g = deriveGearChain();
+    const N = state.gearNodes;
+    if (N.length < 2) { showToast(t('chainAutoNeedTwo')); return; }
+    const order = g.order;
+    const kinds = order.slice(1).map((j, k) => {
+      const A = N[order[k]], B = N[j];
+      if (isGearType(A) && isGearType(B) && gearDP(A) === gearDP(B)) return 'mesh';
+      if (A.type === 'pulley' && B.type === 'pulley') return 'belt';
+      if (isSprocket(A) && isSprocket(B) && A.type === B.type) return 'chain';
+      return 'coax';
+    });
+    applyGearChain(order, kinds);
+    afterChainEdit();
+    const lbl = i => `#${i + 1}`;
+    const parts = kinds.map((k, idx) => `${lbl(order[idx])}→${lbl(order[idx + 1])} ${t('chainKind_' + k)}`);
+    const locked = order.some(i => N[i].locked);
+    const msg = t('chainAutoDone').replace('{list}', parts.join('、')) + (locked ? ' ' + t('chainAutoLocked') : '') + ' ' + t('chainAutoUndo');
+    chainAutoNote = msg;
+    renderGearChain();
+    showToast(msg);
+  }
+  let chainAutoNote = '';
   function afterChainEdit() {
     renderGearItemCards();
     updateAll();
@@ -3830,6 +3859,7 @@ import { escapeHtml } from './ui/dom.js';
     if (!gearAllOpen) gearExpanded = -1;
     renderGearItemCards();
   });
+  document.getElementById('btnChainAutoConnect').addEventListener('click', autoConnectChain);
   const chainBox = document.getElementById('gearChainList');
   chainBox.addEventListener('click', e => {
     const btn = e.target.closest('button[data-cact]');
