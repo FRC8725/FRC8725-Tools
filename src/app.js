@@ -1,4 +1,4 @@
-import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop } from './drive-draw.js';
+import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop, drawAxes } from './drive-draw.js';
 import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
@@ -8,6 +8,7 @@ import { encodeCode, decodeCode, takeShareCodeFromHash, copyText, exportAnnotate
 import { openDialog } from './ui/dialog.js';
 import { showCodeDialog } from './code-dialog.js';
 import { createHome } from './home.js';
+import { createParts } from './parts.js';
 import { escapeHtml } from './ui/dom.js';
 
 (function() {
@@ -768,7 +769,7 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('navMode4SubText').textContent = t('navMode4Sub');
     document.getElementById('btnCopyAllText').textContent = t('copyReport');
     document.getElementById('btnPasteCodeText').textContent = t('topPasteCode');
-    [['navHomeText', 'navHome'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
+    [['navHomeText', 'navHome'], ['navMode10Text', 'navMode10'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
       .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
     document.querySelectorAll('[data-nav-beta]').forEach(el => { el.textContent = t('navBeta'); });
     // 側欄收起時只剩圖示：用 title 顯示名稱；只有圖示的按鈕也補上 title
@@ -814,13 +815,16 @@ import { escapeHtml } from './ui/dom.js';
 
     document.getElementById('gearCard1Title').textContent = t('gearCard1Title');
     document.getElementById('gearCard1Tag').textContent = t('gearCard1Tag');
-    document.getElementById('lblGearCount').textContent = t('lblGearCount');
-    document.getElementById('unitGearCount').textContent = t('unitGearCount');
+    document.getElementById('btnGearAddGear').textContent = t('gearAddGear');
+    document.getElementById('btnGearAddPulley').textContent = t('gearAddPulley');
+    document.getElementById('btnGearAddSprocket').textContent = t('gearAddSprocket');
     document.getElementById('btnArrangeGears').textContent = t('btnArrangeGears');
     document.getElementById('btnClearGearLinks').textContent = t('btnClearGearLinks');
     document.getElementById('gearCard2Title').textContent = t('gearCard2Title');
     document.getElementById('gearCard3Title').textContent = t('gearCard3Title');
     document.getElementById('gearChainHelp').textContent = t('gearChainHelp');
+    document.getElementById('btnChainAutoConnect').textContent = t('chainAutoConnect');
+    document.getElementById('btnChainAutoConnect').title = t('chainAutoConnectHint');
 
     document.getElementById('lblCtxName').textContent = t('ctxNameLabel');
     document.getElementById('ctxNameInput').placeholder = t('gearNamePlaceholder');
@@ -893,7 +897,6 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('idlerCount').value = String(state.idlers.length);
     document.getElementById('chkSnap').checked = state.snap;
     document.getElementById('chkLocus').checked = state.showLocus;
-    document.getElementById('gearCountInput').value = state.gearNodes.length;
   }
 
   function syncModeAndZeroIdlerUI() {
@@ -927,7 +930,7 @@ import { escapeHtml } from './ui/dom.js';
 
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
-      specBadge.style.display = state.mode === 0 ? 'none' : '';
+      specBadge.style.display = state.mode === 0 || state.mode === 10 ? 'none' : '';
       specBadge.textContent = isMode4 ? t('badgeExperimental')
         : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : (state.mode === 3 ? ratioSpecText() : 'HTD-5M (Pitch 5mm)')));
       specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
@@ -950,6 +953,8 @@ import { escapeHtml } from './ui/dom.js';
       document.getElementById('topbarModeTitle').textContent = t('topbarChain');
     } else if (state.mode === 0) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode0');
+    } else if (state.mode === 10) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarMode10');
     } else if (CALC_MODES[state.mode]) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode' + state.mode);
     } else if (isMode5) {
@@ -1017,6 +1022,7 @@ import { escapeHtml } from './ui/dom.js';
             </button>
             <span class="mb-wheel-tools">
               <button type="button" class="icon-button mb-lock${node.locked ? ' is-locked' : ''}" data-gact="lock" data-gidx="${i}" aria-pressed="${!!node.locked}" aria-label="${escapeHtml(t(node.locked ? 'gearUnlockAria' : 'gearLockAria').replace('{n}', i + 1))}" title="${escapeHtml(t(node.locked ? 'mbUnlock' : 'gearLock'))}">${node.locked ? LOCK_SVG : UNLOCK_SVG}</button>
+              <button type="button" class="icon-button" data-gact="remove" data-gidx="${i}" aria-label="${escapeHtml(t('gearRemoveAria').replace('{n}', i + 1))}" title="${escapeHtml(t('gearRemoveAria').replace('{n}', i + 1))}" ${state.gearNodes.length <= 1 ? 'disabled' : ''}><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-close.svg#icon-close"></use></svg></button>
             </span>
           </div>
           <div class="mb-wheel-body" id="gearBody_${i}" ${open ? '' : 'hidden'}>
@@ -1102,7 +1108,7 @@ import { escapeHtml } from './ui/dom.js';
   function chainIssues(order, kinds) {
     const N = state.gearNodes, out = [];
     const lbl = i => `#${i + 1}`;
-    const f = (key, a, b, extra = {}) => Object.entries({ a: lbl(a), b: lbl(b), ...extra }).reduce((str, [k, v]) => str.replace('{' + k + '}', v), t(key));
+    const f = (key, a, b, extra = {}) => Object.entries({ a: lbl(a), b: lbl(b), ...extra }).reduce((str, [k, v]) => str.split('{' + k + '}').join(v), t(key));
     kinds.forEach((k, idx) => {
       const a = order[idx], b = order[idx + 1], A = N[a], B = N[b];
       if (k === 'mesh') {
@@ -1167,7 +1173,9 @@ import { escapeHtml } from './ui/dom.js';
     }).join('');
     const err = document.getElementById('gearChainErrors');
     const errs = issues.filter(x => x.level !== 'warning'), warns = issues.filter(x => x.level === 'warning');
-    err.innerHTML = (branched ? `<p class="mb-note">${escapeHtml(t('chainBranchNote'))}</p>` : '') +
+    const note = chainAutoNote ? `<div class="callout callout--success mb-warn">${escapeHtml(chainAutoNote)}</div>` : '';
+    chainAutoNote = '';
+    err.innerHTML = note + (branched ? `<p class="mb-note">${escapeHtml(t('chainBranchNote'))}</p>` : '') +
       (errs.length ? `<div class="callout callout--danger mb-warn">${errs.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
       (warns.length ? `<div class="callout callout--warning mb-warn">${warns.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
       (!errs.length && !warns.length ? `<p class="mb-note">${escapeHtml(t('chainOk'))}</p>` : '');
@@ -1218,6 +1226,31 @@ import { escapeHtml } from './ui/dom.js';
     const btn = document.querySelector(`#gearChainList [data-cact="${to < from ? 'up' : 'down'}"][data-pos="${to}"]`);
     if (btn && !btn.disabled) btn.focus();
   }
+  // 一鍵連接：照列表順序，相鄰兩個依類型自動選連接方式，並重新排位置（不重疊）
+  //   同 DP 齒輪 → 咬合；皮帶輪 → 皮帶；同鏈號鏈輪 → 鏈條；其他組合 → 同軸（複合傳動的下一級）
+  function autoConnectChain() {
+    const g = deriveGearChain();
+    const N = state.gearNodes;
+    if (N.length < 2) { showToast(t('chainAutoNeedTwo')); return; }
+    const order = g.order;
+    const kinds = order.slice(1).map((j, k) => {
+      const A = N[order[k]], B = N[j];
+      if (isGearType(A) && isGearType(B) && gearDP(A) === gearDP(B)) return 'mesh';
+      if (A.type === 'pulley' && B.type === 'pulley') return 'belt';
+      if (isSprocket(A) && isSprocket(B) && A.type === B.type) return 'chain';
+      return 'coax';
+    });
+    applyGearChain(order, kinds);
+    afterChainEdit();
+    const lbl = i => `#${i + 1}`;
+    const parts = kinds.map((k, idx) => `${lbl(order[idx])}→${lbl(order[idx + 1])} ${t('chainKind_' + k)}`);
+    const locked = order.some(i => N[i].locked);
+    const msg = t('chainAutoDone').replace('{list}', parts.join('、')) + (locked ? ' ' + t('chainAutoLocked') : '') + ' ' + t('chainAutoUndo');
+    chainAutoNote = msg;
+    renderGearChain();
+    showToast(msg);
+  }
+  let chainAutoNote = '';
   function afterChainEdit() {
     renderGearItemCards();
     updateAll();
@@ -2822,6 +2855,13 @@ import { escapeHtml } from './ui/dom.js';
     draw();
   }
 
+  // 畫布上方浮動工具列蓋住的高度（手機版工具列不浮在畫布上，為 0）
+  function hudInset() {
+    const cv = ctx.canvas;
+    const hud = cv && cv.parentElement ? cv.parentElement.querySelector('.canvas-hud-row') : null;
+    if (!hud || !cv || getComputedStyle(hud).position !== 'absolute') return 0;
+    return Math.max(0, hud.getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6);
+  }
   function drawGrid(rect) {
     const step = view.scale > 1.8 ? 10 : 25;
     const tl = s2w(0, 0), br = s2w(rect.width, rect.height);
@@ -2830,15 +2870,18 @@ import { escapeHtml } from './ui/dom.js';
     ctx.lineWidth = 1;
     for (let x = Math.floor(tl.x / step) * step; x <= br.x; x += step) {
       const sx = w2s(x, 0).x;
-      ctx.strokeStyle = x === 0 ? alpha('text', 0.16) : alpha('text', 0.05);
+      if (x === 0) continue; // 座標軸另外畫
+      ctx.strokeStyle = alpha('text', 0.05);
       ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, rect.height); ctx.stroke();
     }
     for (let y = Math.floor(br.y / step) * step; y <= tl.y; y += step) {
       const sy = w2s(0, y).y;
-      ctx.strokeStyle = y === 0 ? alpha('text', 0.16) : alpha('text', 0.05);
+      if (y === 0) continue;
+      ctx.strokeStyle = alpha('text', 0.05);
       ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(rect.width, sy); ctx.stroke();
     }
     ctx.restore();
+    drawAxes(ctx, w2s(0, 0), rect.width, rect.height, paint.muted, getComputedStyle(document.documentElement).getPropertyValue('--font-family').trim() || 'sans-serif', hudInset());
   }
 
   function drawCenterMarker(c, isHovered = false) {
@@ -3395,8 +3438,9 @@ import { escapeHtml } from './ui/dom.js';
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
     state.mode = m;
-    document.getElementById('btnShareCode').hidden = m === 4 || m === 0;
-    document.getElementById('btnCopyAll').hidden = m === 0;
+    document.getElementById('btnShareCode').hidden = m === 4 || m === 0 || m === 10;
+    document.getElementById('btnCopyAll').hidden = m === 0 || m === 10;
+    setNavActive('btnMode10', m === 10);
     setNavActive('btnModeHome', m === 0);
     setNavActive('btnModeChain', m === 5 && multiFamily === 'chain');
     [6, 7, 8, 9].forEach(k => setNavActive('btnMode' + k, m === k));
@@ -3409,8 +3453,9 @@ import { escapeHtml } from './ui/dom.js';
     const isMulti = m === 5;
     const isCalc = !!CALC_MODES[m];
     const isHome = m === 0;
-    document.getElementById('mainWorkbench').hidden = isMulti || isCalc || isHome;
-    if (isMulti || isCalc || isHome) document.getElementById('beltSummaryStrip').style.display = 'none';
+    const isParts = m === 10;
+    document.getElementById('mainWorkbench').hidden = isMulti || isCalc || isHome || isParts;
+    if (isMulti || isCalc || isHome || isParts) document.getElementById('beltSummaryStrip').style.display = 'none';
 
     syncModeAndZeroIdlerUI();
 
@@ -3421,9 +3466,17 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (updateHash) {
-      const h = ({ 0: '#/home', 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
+      const h = ({ 10: '#/parts', 0: '#/home', 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
       history.replaceState(null, '', h);
     }
+    if (isParts) {
+      multi.deactivate();
+      calcs.deactivate();
+      home.deactivate();
+      parts.activate();
+      return;
+    }
+    parts.deactivate();
     if (isHome) {
       multi.deactivate();
       calcs.deactivate();
@@ -3461,6 +3514,7 @@ import { escapeHtml } from './ui/dom.js';
     multi.relabel();
     calcs.refresh();
     home.refresh();
+    parts.refresh();
     updateAll();
   });
 
@@ -3540,7 +3594,11 @@ import { escapeHtml } from './ui/dom.js';
       }
     });
   }
-  document.getElementById('btnPasteCode').addEventListener('click', openPasteCodeDialog);
+  document.getElementById('btnPasteCode').addEventListener('click', () => {
+    // 零件清單頁：貼上代碼是加入清單，直接把游標放到輸入框
+    if (state.mode === 10) { document.getElementById('partsInput')?.focus(); return; }
+    openPasteCodeDialog();
+  });
   // 在頁面任何非輸入框的地方 Ctrl+V 一串 8725 代碼，直接載入
   document.addEventListener('paste', async e => {
     const tg = e.target;
@@ -3549,6 +3607,7 @@ import { escapeHtml } from './ui/dom.js';
     const txt = (e.clipboardData && e.clipboardData.getData('text')) || '';
     if (!/8725[BGC]1[zj]\./.test(txt)) return;
     e.preventDefault();
+    if (state.mode === 10) { parts.addFromText(txt); return; }
     if (!(await loadShareCode(txt))) showToast(t('codeDlgBad'));
   });
   document.getElementById('btnShareCode').addEventListener('click', async () => {
@@ -3587,6 +3646,7 @@ import { escapeHtml } from './ui/dom.js';
     if (hh === '' || hh === '#' || hh === '#/' || hh === '#/home') return 0;
     if (location.hash === '#/ratio' || location.hash.startsWith('#/ratio?')) return 3;
     if (location.hash === '#/counter') return 4;
+    if (location.hash === '#/parts') return 10;
     if (location.hash === '#/chain') return 11;
     for (const [k, id] of Object.entries(CALC_MODES)) if (location.hash === '#/' + id) return +k;
     return 5;
@@ -3605,6 +3665,7 @@ import { escapeHtml } from './ui/dom.js';
   document.getElementById('btnMode2').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(2, true, true); focusMain(); });
   document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); focusMain(); });
   document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); focusMain(); });
+  document.getElementById('btnMode10').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(10, true, false); focusMain(); });
   document.getElementById('btnModeHome').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(0, true, false); focusMain(); });
   document.getElementById('homeView').addEventListener('click', e => {
     const a = e.target.closest('[data-home-go]');
@@ -3764,35 +3825,48 @@ import { escapeHtml } from './ui/dom.js';
     showToast(t('toastCamDbCleared'));
   });
 
-  // 模式三：皮帶輪/齒輪數量變更與清單事件
-  document.getElementById('gearCountInput').addEventListener('input', e => {
-    let cnt = parseInt(e.target.value, 10);
-    if (isNaN(cnt)) return;
-    cnt = Math.max(2, Math.min(12, cnt));
-
-    while (state.gearNodes.length < cnt) {
-      const nextIdx = state.gearNodes.length;
-      state.gearNodes.push({
-        id: nextIdx + 1,
-        name: '',
-        teeth: nextIdx % 2 === 0 ? 18 : 36,
-        type: nextIdx < 2 ? 'gear' : 'pulley',
-        role: 'none',
-        x: 0,
-        y: 0,
-        phase: 0
-      });
+  // 模式三：跟皮帶頁一樣用按鈕新增物件；每張卡片有刪除鈕
+  const GEAR_MAX = 12;
+  function addGearNode(type) {
+    if (state.gearNodes.length >= GEAR_MAX) { showToast(t('gearMaxReached').replace('{n}', GEAR_MAX), true); return; }
+    const N = state.gearNodes;
+    // 同類型就沿用上一個的 DP／鏈號，齒數與上一個同類型交錯（小、大）
+    const lastSame = [...N].reverse().find(n => gearFamily(n) === (type === 'pulley' ? 'pulley' : type === 'gear' ? 'gear' : 'sprocket'));
+    const fullType = lastSame ? lastSame.type : (type === 'gear' ? 'gear' : type === 'sprocket' ? 'sprocket25' : 'pulley');
+    const teeth = lastSame ? (lastSame.teeth <= 24 ? 36 : 18) : 18;
+    const node = { id: N.length + 1, name: '', teeth, type: fullType, role: N.length === 0 ? 'input' : 'none', x: 0, y: 0, phase: 0 };
+    // 放在目前所有物件的右邊，不重疊
+    if (N.length) {
+      const right = Math.max(...N.map(n => n.x + nodeR(n)));
+      const cy = N.reduce((a, n) => a + n.y, 0) / N.length;
+      node.x = +(right + 22 + nodeR(node)).toFixed(2);
+      node.y = +cy.toFixed(2);
     }
-    if (state.gearNodes.length > cnt) {
-      state.gearNodes.length = cnt;
-      state.gearLinks = state.gearLinks.filter(lk => lk.a < cnt && lk.b < cnt);
-    }
-    arrangeGearNodesInOrder();
+    N.push(node);
+    gearExpanded = N.length - 1;
     renderGearItemCards();
     resetView();
     updateAll();
-    scheduleInputHistory();
-  });
+    recordHistory();
+    document.getElementById('gearName_' + (N.length - 1))?.focus();
+  }
+  function removeGearNode(i) {
+    const N = state.gearNodes;
+    if (N.length <= 1 || !N[i]) return;
+    const wasRole = N[i].role;
+    N.splice(i, 1);
+    state.gearLinks = state.gearLinks.filter(l => l.a !== i && l.b !== i).map(l => ({ ...l, a: l.a > i ? l.a - 1 : l.a, b: l.b > i ? l.b - 1 : l.b }));
+    N.forEach((n, k) => { n.id = k + 1; });
+    if (wasRole === 'input' && !N.some(n => n.role === 'input')) N[0].role = N[0].role === 'output' ? N[0].role : 'input';
+    if (gearExpanded >= N.length) gearExpanded = -1;
+    renderGearItemCards();
+    updateAll();
+    recordHistory();
+    showToast(t('gearRemoved').replace('{n}', i + 1));
+  }
+  document.getElementById('btnGearAddGear').addEventListener('click', () => addGearNode('gear'));
+  document.getElementById('btnGearAddPulley').addEventListener('click', () => addGearNode('pulley'));
+  document.getElementById('btnGearAddSprocket').addEventListener('click', () => addGearNode('sprocket'));
 
   document.getElementById('btnArrangeGears').addEventListener('click', () => {
     arrangeGearNodesInOrder();
@@ -3818,6 +3892,10 @@ import { escapeHtml } from './ui/dom.js';
       renderGearItemCards();
       draw();
       document.querySelector(`#gearItemList button[data-gact="toggle"][data-gidx="${i}"]`)?.focus();
+    } else if (btn.dataset.gact === 'remove') {
+      removeGearNode(i);
+      const next = document.querySelector(`#gearItemList button[data-gact="toggle"][data-gidx="${Math.min(i, state.gearNodes.length - 1)}"]`);
+      (next || document.getElementById('btnGearAddGear')).focus();
     } else if (btn.dataset.gact === 'lock') {
       node.locked = !node.locked;
       renderGearItemCards();
@@ -3830,6 +3908,7 @@ import { escapeHtml } from './ui/dom.js';
     if (!gearAllOpen) gearExpanded = -1;
     renderGearItemCards();
   });
+  document.getElementById('btnChainAutoConnect').addEventListener('click', autoConnectChain);
   const chainBox = document.getElementById('gearChainList');
   chainBox.addEventListener('click', e => {
     const btn = e.target.closest('button[data-cact]');
@@ -4676,7 +4755,6 @@ import { escapeHtml } from './ui/dom.js';
         { a: 0, b: 1, kind: 'mesh' },
         { a: 2, b: 3, kind: 'belt' }
       ];
-      document.getElementById('gearCountInput').value = 4;
       renderGearItemCards();
       resetView();
       updateAll();
@@ -4906,6 +4984,7 @@ import { escapeHtml } from './ui/dom.js';
     getRatio: () => { const g = solveGearRatioSystem(); return g && g.valid ? g.reductionRatio : null; }
   });
   const home = createHome({ t });
+  const parts = createParts({ t, toast: msg => showToast(msg) });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();

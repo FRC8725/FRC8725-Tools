@@ -240,6 +240,8 @@
 }
 .canvas-hud-status { padding-left: var(--space-3); border-left: 1px solid var(--color-border-soft); }
 .hud-divider { width: 1px; height: 20px; background: var(--color-border-soft); }
+.nav-group--home { flex: 0 0 auto; overflow: visible; }
+.nav-divider { margin: var(--space-2) var(--space-3); border: 0; border-top: 1px solid var(--color-border); }
 .hud-hint { padding-left: var(--space-1); color: var(--color-text-muted); font-size: 12px; }
 .hud-status-title { color: var(--color-text-muted); font-size: 12px; font-weight: 700; }
 #stDetail { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -464,6 +466,7 @@
 .mb-wheel-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .mb-field-wide { grid-column: 1 / -1; }
 .mb-add-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.mb-add-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--space-3); }
 .mb-warnings { display: grid; gap: var(--space-2); }
 .mb-warn { font-size: 13px; }
 .mb-table-wrap { overflow-x: auto; }
@@ -699,6 +702,15 @@
 
 /* ---------- 首頁 ---------- */
 .home-view[hidden] { display: none; }
+.parts-view { gap: var(--space-4); }
+.parts-layout { display: grid; gap: var(--space-4); max-width: 960px; width: 100%; margin: 0 auto; }
+.parts-add { display: flex; flex-direction: column; gap: var(--space-2); }
+.parts-add .share-code-input { min-height: 96px; }
+.parts-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.parts-entry .card-head h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 15px; }
+.parts-entry-tools { display: flex; align-items: center; gap: var(--space-2); }
+.parts-entry-tools .field-label { margin: 0; }
+.parts-qty { width: 72px; }
 .home-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-6) var(--space-8); display: grid; gap: var(--space-8); align-content: start; }
 .home-hero { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-6); border: 1px solid var(--color-border-soft); border-radius: var(--radius-lg, 12px); background: var(--color-neutral-surface); }
 .home-hero-logo { width: 120px; height: 120px; flex: 0 0 120px; border-radius: 24px; background: var(--color-white); padding: 8px; }
@@ -712,6 +724,7 @@
 .home-source { font-size: 12px; color: var(--color-text-muted); }
 .home-source a { color: var(--color-text); }
 .home-placeholder { font-size: 13px; color: var(--color-text-muted); border: 1px dashed var(--color-border); border-radius: 8px; padding: var(--space-2) var(--space-3); }
+.home-tools + .home-tools { padding-top: var(--space-6); border-top: 1px solid var(--color-border); }
 .home-section-head { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); }
 .home-section-head h2 { font-size: 20px; }
 .home-section-head p { color: var(--color-text-muted); font-size: 14px; }

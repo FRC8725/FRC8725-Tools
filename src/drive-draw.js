@@ -197,3 +197,35 @@ export function twoWheelLoop(A, B, step = 0.3) {
   arc(B, base - beta, base + beta);
   return out;
 }
+
+// 座標軸：原點的 X、Y 軸用實線加箭頭與標籤，比格線明顯（原點在畫面外時貼著邊緣畫）
+export function drawAxes(ctx, o, w, h, color, font = 'sans-serif', top = 0) {
+  // top：畫布上方被工具列蓋住的高度，Y 軸箭頭與標籤畫在它下面
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.5;
+  const ox = Math.max(0, Math.min(w, o.x)), oy = Math.max(0, Math.min(h, o.y));
+  const xIn = o.x >= 0 && o.x <= w, yIn = o.y >= 0 && o.y <= h;
+  ctx.beginPath();
+  if (yIn) { ctx.moveTo(0, Math.round(oy) + 0.5); ctx.lineTo(w - 2, Math.round(oy) + 0.5); }
+  if (xIn) { ctx.moveTo(Math.round(ox) + 0.5, h); ctx.lineTo(Math.round(ox) + 0.5, top + 2); }
+  ctx.stroke();
+  ctx.font = `700 13px ${font}`;
+  if (yIn) {
+    ctx.beginPath(); ctx.moveTo(w - 2, oy); ctx.lineTo(w - 11, oy - 5); ctx.lineTo(w - 11, oy + 5); ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.fillText('X', w - 6, oy - 7);
+  }
+  if (xIn) {
+    ctx.beginPath(); ctx.moveTo(ox, top + 2); ctx.lineTo(ox - 5, top + 11); ctx.lineTo(ox + 5, top + 11); ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('Y', ox + 8, top + 4);
+  }
+  if (xIn && yIn) {
+    ctx.font = `600 11px ${font}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('0', ox + 4, oy + 3);
+  }
+  ctx.restore();
+}

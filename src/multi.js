@@ -1,6 +1,6 @@
 // 模式五：多輪皮帶系統（多個皮帶輪＋惰輪，可設內側／外側，支援雙面皮帶）
 // 介面層：表單、畫布、結果。幾何計算在 multi-core.js。
-import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom } from './drive-draw.js';
+import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, drawAxes } from './drive-draw.js';
 import {
   HTD5M, CHAIN25, CHAIN35, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
   checkInterference,
@@ -1924,6 +1924,13 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     requestAnimationFrame(() => { drawQueued = false; drawNow(); });
   }
 
+  // 畫布上方浮動工具列蓋住的高度（手機版工具列不浮在畫布上，為 0）
+  function hudInset() {
+    const cv = ctx.canvas;
+    const hud = cv && cv.parentElement ? cv.parentElement.querySelector('.canvas-hud-row') : null;
+    if (!hud || !cv || getComputedStyle(hud).position !== 'absolute') return 0;
+    return Math.max(0, hud.getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6);
+  }
   function drawGrid(rect) {
     const stepMm = view.scale > 4 ? 10 : (view.scale > 1.5 ? 25 : 50);
     const step = stepMm * view.scale;
@@ -1994,13 +2001,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     ctx.fillRect(0, 0, rect.width, rect.height);
     drawGrid(rect);
 
-    // 原點十字
-    const o = w2s(0, 0);
-    ctx.strokeStyle = paint.border;
-    ctx.beginPath();
-    ctx.moveTo(o.x - 8, o.y); ctx.lineTo(o.x + 8, o.y);
-    ctx.moveTo(o.x, o.y - 8); ctx.lineTo(o.x, o.y + 8);
-    ctx.stroke();
+    // X、Y 座標軸
+    drawAxes(ctx, w2s(0, 0), rect.width, rect.height, paint.muted, paint.font, hudInset());
 
     // 受限張緊方向的導引線
     if (tensionUsable() && K().axis !== 'free') {
