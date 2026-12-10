@@ -214,6 +214,24 @@ export function createMultiBelt({ t, toast }) {
       optionHtml('serp', t('mbPresetSerp'), '');
   }
 
+  // 固定輪子：不能拖、不能被自動張緊移動；只剩一個沒固定的輪子時，自動把它設成調整輪
+  function toggleLock(i) {
+    const w = state.wheels[i];
+    if (!w) return;
+    w.locked = !w.locked;
+    let note = fmt(t(w.locked ? 'mbLockedToast' : 'mbUnlockedToast'), { n: i + 1 });
+    if (w.locked && K().idx === i) K().idx = -1;
+    const free = state.wheels.map((x, j) => j).filter(j => !state.wheels[j].locked && (!sol || !sol.order || sol.order.includes(j)));
+    if (T().mode === 'teeth' && K().idx < 0 && free.length === 1) {
+      K().idx = free[0];
+      if (K().ref === K().idx) K().ref = K().idx === 0 ? 1 : 0;
+      note += ' · ' + fmt(t('mbLockAutoPick'), { n: free[0] + 1 });
+    }
+    toast(note);
+    renderList();
+    update();
+  }
+
   function renderList() {
     const n = state.wheels.length;
     listEl.innerHTML = state.wheels.map((w, i) => {
@@ -224,7 +242,7 @@ export function createMultiBelt({ t, toast }) {
         : `<label class="field-label" for="mbOd_${i}">${t('mbOd')}</label>
            <input type="number" inputmode="decimal" id="mbOd_${i}" data-i="${i}" data-f="od" min="3" max="300" step="0.5" value="${w.od}">`;
       const open = allOpen || i === expanded;
-      const summary = `${isPulley ? w.teeth + 'T' : 'Ø' + w.od} · ${w.side === 'inside' ? t('mbSideInShort') : t('mbSideOutShort')} · (${toU(w.x)}, ${toU(w.y)}) ${state.unit}`;
+      const summary = `${w.locked ? t('mbLockedShort') + ' · ' : ''}${isPulley ? w.teeth + 'T' : 'Ø' + w.od} · ${w.side === 'inside' ? t('mbSideInShort') : t('mbSideOutShort')} · (${toU(w.x)}, ${toU(w.y)}) ${state.unit}`;
       return `
       <div class="mb-wheel${w.kind === 'idler' ? ' mb-wheel--idler' : ''}${i === selected ? ' is-selected' : ''}${open ? '' : ' is-collapsed'}" data-i="${i}">
         <div class="mb-wheel-head">
@@ -235,6 +253,8 @@ export function createMultiBelt({ t, toast }) {
             <svg class="mb-wheel-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <span class="mb-wheel-tools">
+            <button type="button" class="icon-button mb-lock${w.locked ? ' is-locked' : ''}" data-act="lock" data-i="${i}" aria-pressed="${!!w.locked}" aria-label="${fmt(t(w.locked ? 'mbUnlockAria' : 'mbLockAria'), { n: i + 1 })}" title="${t(w.locked ? 'mbUnlock' : 'mbLock')}">
+              ${w.locked ? '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' : '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>'}</button>
             <button type="button" class="icon-button" data-act="up" ${state.autoOrder ? 'hidden' : ''} data-i="${i}" aria-label="${t('mbUp')}" title="${t('mbUp')}" ${i === 0 ? 'disabled' : ''}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
             <button type="button" class="icon-button" data-act="down" ${state.autoOrder ? 'hidden' : ''} data-i="${i}" aria-label="${t('mbDown')}" title="${t('mbDown')}" ${i === n - 1 ? 'disabled' : ''}>
@@ -259,11 +279,11 @@ export function createMultiBelt({ t, toast }) {
           </div>
           <div class="field">
             <label class="field-label" for="mbX_${i}">X ${state.unit}</label>
-            <input type="number" inputmode="decimal" id="mbX_${i}" data-i="${i}" data-f="x" step="${state.unit === 'in' ? 0.01 : 0.5}" value="${toU(w.x)}">
+            <input type="number" inputmode="decimal" id="mbX_${i}" data-i="${i}" data-f="x" step="${state.unit === 'in' ? 0.01 : 0.5}" value="${toU(w.x)}"${w.locked ? ' disabled' : ''}>
           </div>
           <div class="field">
             <label class="field-label" for="mbY_${i}">Y ${state.unit}</label>
-            <input type="number" inputmode="decimal" id="mbY_${i}" data-i="${i}" data-f="y" step="${state.unit === 'in' ? 0.01 : 0.5}" value="${toU(w.y)}">
+            <input type="number" inputmode="decimal" id="mbY_${i}" data-i="${i}" data-f="y" step="${state.unit === 'in' ? 0.01 : 0.5}" value="${toU(w.y)}"${w.locked ? ' disabled' : ''}>
           </div>
         </div>
       </div>`;
@@ -319,6 +339,12 @@ export function createMultiBelt({ t, toast }) {
       renderList();
       syncAllToggle();
       const b = listEl.querySelector(`button[data-act="toggle"][data-i="${i}"]`);
+      if (b) b.focus();
+      return;
+    }
+    if (btn.dataset.act === 'lock') {
+      toggleLock(i);
+      const b = listEl.querySelector(`button[data-act="lock"][data-i="${i}"]`);
       if (b) b.focus();
       return;
     }
@@ -595,7 +621,7 @@ export function createMultiBelt({ t, toast }) {
   function targetLen() { return T().teeth * HTD5M.pitch; }
   function tensionUsable() {
     const k = K().idx;
-    return T().mode === 'teeth' && k >= 0 && state.wheels[k] && sol && sol.valid && sol.order.includes(k) && T().teeth > 0;
+    return T().mode === 'teeth' && k >= 0 && state.wheels[k] && !state.wheels[k].locked && sol && sol.valid && sol.order.includes(k) && T().teeth > 0;
   }
 
   // 固定目前的繞行順序，把輪 k 放到 (x, y) 時的皮帶長度；不可行時回傳 NaN
@@ -693,7 +719,9 @@ export function createMultiBelt({ t, toast }) {
   function applyCenter() {
     const { a, b, center } = T();
     if (T().mode !== 'center' || a === b || !state.wheels[a] || !state.wheels[b] || !(center > 0)) return false;
-    const A = state.wheels[a], B = state.wheels[b];
+    let A = state.wheels[a], B = state.wheels[b];
+    if (B.locked && A.locked) return false;
+    if (B.locked) [A, B] = [B, A];
     const vx = B.x - A.x, vy = B.y - A.y, L = Math.hypot(vx, vy);
     if (Math.abs(L - center) < 0.0005) return false;
     const ux = L < 1e-6 ? 1 : vx / L, uy = L < 1e-6 ? 0 : vy / L;
@@ -706,9 +734,10 @@ export function createMultiBelt({ t, toast }) {
     if (!sol || !sol.valid) return [];
     const { a, b } = T();
     const useT = K().idx >= 0 && sol.order.includes(K().idx);
-    const k = useT ? K().idx : b;
+    const swap = !useT && state.wheels[b] && state.wheels[b].locked && state.wheels[a] && !state.wheels[a].locked;
+    const k = useT ? K().idx : (swap ? a : b);
     const axis = useT ? K().axis : 'line';
-    const ref = useT ? K().ref : a;
+    const ref = useT ? K().ref : (swap ? b : a);
     if (!state.wheels[k] || !sol.order.includes(k)) return [];
     const w = state.wheels[k];
     return [sol.teethUp, sol.teethDown].filter((v, i, arr) => arr.indexOf(v) === i).map(teeth => {
@@ -722,8 +751,11 @@ export function createMultiBelt({ t, toast }) {
   }
 
   function wheelOptions(current, withNone) {
-    return (withNone ? optionHtml('-1', t('mbTensionNone'), String(current)) : '') + state.wheels.map((w, i) =>
-      optionHtml(String(i), `${t('mbWheel')} ${i + 1} · ${w.kind === 'pulley' ? w.teeth + 'T' : 'Ø' + w.od}`, String(current))).join('');
+    return (withNone ? optionHtml('-1', t('mbTensionNone'), String(current)) : '') + state.wheels.map((w, i) => {
+      const label = `${t('mbWheel')} ${i + 1} · ${w.kind === 'pulley' ? w.teeth + 'T' : 'Ø' + w.od}${w.locked ? ' · ' + t('mbLockedShort') : ''}`;
+      const html = optionHtml(String(i), label, String(current));
+      return withNone && w.locked ? html.replace('<option ', '<option disabled ') : html;
+    }).join('');
   }
 
   function renderTargetForm() {
@@ -753,25 +785,37 @@ export function createMultiBelt({ t, toast }) {
   // 舊名稱相容（其他地方仍會呼叫）
   const renderTensionSelect = renderTargetForm;
 
+  function suggestionHtml(withHead) {
+    const list = suggestions();
+    if (!list.length) return '';
+    return (withHead ? `<p class="mb-note">${t('mbSugHead')}</p>` : '') + list.map(sg => {
+      if (!sg.ok) return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${t('mbSugFail')}</span>
+        <button type="button" class="button button--sm" data-apply="${sg.teeth}">${t('mbSugApply')}</button></div>`;
+      const how = sg.move < 0.05 ? t('mbSugNow') : sg.useT
+        ? fmt(t('mbSugMove'), { n: sg.k + 1, d: fmtLen(sg.move) })
+        : fmt(t('mbSugCenter'), { d: (sg.dc > 0 ? '+' : '') + fmtLen(sg.dc) });
+      return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${how}</span>
+        <button type="button" class="button button--sm" data-apply="${sg.teeth}">${t('mbSugApply')}</button></div>`;
+    }).join('');
+  }
+
   function renderTensionStatus() {
+    const sugT = document.getElementById('mbSuggestTeeth');
+    sugT.innerHTML = '';
     const el = document.getElementById('mbTensionStatus');
     const btn = document.getElementById('mbSnapNow');
     const sugEl = document.getElementById('mbSuggest');
     if (T().mode === 'center') {
       el.textContent = '';
-      const list = suggestions();
-      sugEl.innerHTML = list.map(sg => {
-        if (!sg.ok) return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${t('mbSugFail')}</span></div>`;
-        const how = sg.useT
-          ? fmt(t('mbSugMove'), { n: sg.k + 1, d: fmtLen(sg.move) })
-          : fmt(t('mbSugCenter'), { d: (sg.dc > 0 ? '+' : '') + fmtLen(sg.dc) });
-        return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${how}</span>
-          <button type="button" class="button button--sm" data-apply="${sg.teeth}">${t('mbSugApply')}</button></div>`;
-      }).join('');
+      sugEl.innerHTML = suggestionHtml();
       return;
     }
     sugEl.innerHTML = '';
-    if (K().idx < 0 || !sol || !sol.valid) { el.textContent = K().idx < 0 ? t('mbPickTension') : ''; el.className = 'mb-note'; btn.disabled = true; return; }
+    if (K().idx < 0 || !sol || !sol.valid) {
+      el.textContent = K().idx < 0 ? t('mbPickTension') : ''; el.className = 'mb-note'; btn.disabled = true;
+      if (K().idx < 0 && sol && sol.valid && Math.abs(sol.totalLen - targetLen()) > 0.05) sugT.innerHTML = suggestionHtml(true);
+      return;
+    }
     if (!sol.order.includes(K().idx)) {
       el.textContent = t('mbTensionNoContact');
       el.className = 'mb-note mb-bad';
@@ -784,6 +828,7 @@ export function createMultiBelt({ t, toast }) {
     el.textContent = ok ? fmt(t('mbTensionOk'), { l: fmtLen(L), t: fmtLen(Lt) })
       : fmt(t(K().auto ? 'mbTensionCant' : 'mbTensionDiff'), { l: fmtLen(L), t: fmtLen(Lt), d: (d > 0 ? '+' : '') + fmtLen(d) });
     btn.disabled = ok;
+    if (!ok) sugT.innerHTML = suggestionHtml(true);
   }
 
   function scheduleLocus() {
@@ -879,7 +924,7 @@ export function createMultiBelt({ t, toast }) {
     typing(update);
     renderList();
   });
-  document.getElementById('mbSuggest').addEventListener('click', e => {
+  const onSuggestClick = e => {
     const btn = e.target.closest('button[data-apply]');
     if (!btn) return;
     T().teeth = +btn.dataset.apply;
@@ -887,7 +932,10 @@ export function createMultiBelt({ t, toast }) {
     if (K().idx < 0 || !sol.order.includes(K().idx)) { K().idx = T().b; K().axis = 'line'; K().ref = T().a; }
     K().auto = true;
     onTargetChange();
-  });
+    toast(fmt(t('mbTeethDragged'), { n: T().teeth }));
+  };
+  document.getElementById('mbSuggest').addEventListener('click', onSuggestClick);
+  document.getElementById('mbSuggestTeeth').addEventListener('click', onSuggestClick);
   document.getElementById('mbUnit').addEventListener('change', e => {
     state.unit = e.target.value === 'in' ? 'in' : 'mm';
     renderStatic();
@@ -1367,7 +1415,7 @@ export function createMultiBelt({ t, toast }) {
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
       const pr = physicalRadius(w) * view.scale;
-      const label = w.kind === 'pulley' ? `${i + 1} · ${w.teeth}T` : `${i + 1} · Ø${w.od}`;
+      const label = (w.kind === 'pulley' ? `${i + 1} · ${w.teeth}T` : `${i + 1} · Ø${w.od}`) + (w.locked ? ' · ' + t('mbLockedShort') : '');
       const tw = ctx.measureText(label).width + 12;
       const lx = c.x, ly = c.y - Math.max(pr, 8) - 16;
       ctx.fillStyle = w.kind === 'pulley' ? paint.primary : paint.surface2;
@@ -1423,6 +1471,16 @@ export function createMultiBelt({ t, toast }) {
     if (i === K().idx && K().auto && tensionUsable()) {
       // 自由方向：貼著軌跡走；沿連線：拖曳決定方向、距離自動算；只動 X／Y：拖曳決定另一軸
       let p;
+      // 拖曳張緊輪：依游標位置換算最接近的整數齒數，再貼到該齒數剛好張緊的位置。
+      // 這樣可以把張緊輪推得更緊或放得更鬆（每次 1 齒），而不是被鎖在原本齒數的軌跡上。
+      const Lp = lengthWithWheelAt(i, x, y);
+      if (Number.isFinite(Lp)) {
+        const n = Math.max(20, Math.min(2000, Math.round(Lp / HTD5M.pitch)));
+        if (n !== T().teeth) {
+          const q = solveWheelFor(i, K().axis, K().ref, x, y, n * HTD5M.pitch);
+          if (q) { T().teeth = n; drag && (drag.teethChanged = true); renderTargetForm(); }
+        }
+      }
       if (K().axis === 'line') {
         const r = state.wheels[K().ref];
         const d = Math.hypot(w.x - r.x, w.y - r.y) || 1;
@@ -1449,6 +1507,13 @@ export function createMultiBelt({ t, toast }) {
     const p = localPoint(e);
     const i = hitWheel(p.x, p.y);
     canvas.focus({ preventScroll: true });
+    if (i >= 0 && state.wheels[i].locked) {
+      select(i, true);
+      toast(fmt(t('mbLockedNoMove'), { n: i + 1 }));
+      drag = null;
+      e.preventDefault();
+      return;
+    }
     if (i >= 0) {
       const wpt = s2w(p.x, p.y);
       drag = { i, dx: state.wheels[i].x - wpt.x, dy: state.wheels[i].y - wpt.y, moved: false };
@@ -1462,7 +1527,8 @@ export function createMultiBelt({ t, toast }) {
   canvas.addEventListener('pointermove', e => {
     const p = localPoint(e);
     if (!drag) {
-      canvas.style.cursor = hitWheel(p.x, p.y) >= 0 ? 'move' : 'grab';
+      const h = hitWheel(p.x, p.y);
+      canvas.style.cursor = h >= 0 ? (state.wheels[h].locked ? 'not-allowed' : 'move') : 'grab';
       return;
     }
     if (drag.pan) {
@@ -1476,7 +1542,10 @@ export function createMultiBelt({ t, toast }) {
     moveWheel(drag.i, wpt.x + drag.dx, wpt.y + drag.dy);
   });
   const endDrag = () => {
-    if (drag && !drag.pan && drag.moved) { update(); renderList(); }
+    if (drag && !drag.pan && drag.moved) {
+      update(); renderList();
+      if (drag.teethChanged) toast(fmt(t('mbTeethDragged'), { n: T().teeth }));
+    }
     drag = null;
     draw();
   };
@@ -1498,6 +1567,7 @@ export function createMultiBelt({ t, toast }) {
   // 方向鍵微調選取的輪子：1 mm，Shift 10 mm，Alt 0.5 mm
   canvas.addEventListener('keydown', e => {
     if (selected < 0 || !state.wheels[selected]) return;
+    if (state.wheels[selected].locked && /^Arrow/.test(e.key)) { e.preventDefault(); toast(fmt(t('mbLockedNoMove'), { n: selected + 1 })); return; }
     const step = e.shiftKey ? 10 : (e.altKey ? 0.5 : 1);
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
     if (!d) return;

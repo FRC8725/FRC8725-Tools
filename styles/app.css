@@ -546,6 +546,9 @@
 .mb-save-empty { margin: var(--space-2) 0 0; }
 .mb-save-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 
+.mb-lock.is-locked { color: var(--color-primary); }
+.mb-lock svg { fill: none; stroke: currentColor; stroke-width: 2; }
+
 /* 桌面滑鼠：側欄滑過才浮出（不推擠內容；收起時只裁切寬度，不改版面，避免點擊時位置跳動） */
 .shell.is-hover-rail { --rail-width: var(--rail-collapsed); }
 .shell.is-hover-rail .sidebar-toggle { display: none; }
