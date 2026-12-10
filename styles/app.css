@@ -518,6 +518,18 @@
 .multi-view.is-pane-collapsed .workbench { grid-template-columns: minmax(0, 1fr); }
 .multi-view.is-pane-collapsed .form-pane { display: none; }
 
+.nav-link[hidden] { display: none; }
+.mb-target-group { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--color-bg); border: 1px solid var(--color-border-soft); border-radius: var(--radius-sm); }
+.mb-target-group[hidden], .mb-tension-fields[hidden], #mbTensionRefField[hidden] { display: none; }
+.mb-stepper { display: flex; align-items: center; gap: var(--space-2); }
+.mb-stepper input { width: 96px; flex: 0 0 auto; text-align: center; font-variant-numeric: tabular-nums; }
+.mb-stepper .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mb-suggest { display: grid; gap: var(--space-2); }
+.mb-suggest:empty { display: none; }
+.mb-sug { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-2); padding: var(--space-2) var(--space-3); background: var(--color-surface-1); border: 1px solid var(--color-border-soft); border-radius: var(--radius-sm); font-size: 13px; }
+.mb-sug .mb-note { grid-column: 1; }
+.mb-sug .button { grid-column: 2; grid-row: 1 / span 2; }
+
 /* -------------------------------------------------------------
    5. 響應式（只用 1100 / 900 / 768 / 480）
    ------------------------------------------------------------- */

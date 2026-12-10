@@ -196,7 +196,8 @@ import { createMultiBelt } from './multi.js';
     const data = JSON.parse(snapStr);
     const prevMode = state.mode;
 
-    state.mode = data.mode;
+    // 皮帶計算頁有自己的上一步／下一步；這裡只切換齒輪比與計數器
+    if (data.mode === 3 || data.mode === 4) state.mode = data.mode;
     state.inTeeth = data.inTeeth;
     state.outTeeth = data.outTeeth;
     state.dx = data.dx;
@@ -3052,7 +3053,13 @@ import { createMultiBelt } from './multi.js';
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
-      if (state.mode === 5) return;
+      if (state.mode === 5) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (k === 'z') { e.preventDefault(); if (e.shiftKey) multi.redo(); else multi.undo(); }
+        else if (k === 'y') { e.preventDefault(); multi.redo(); }
+        return;
+      }
       if (k === 'z') {
         e.preventDefault();
         if (e.shiftKey) performRedo();
@@ -3065,6 +3072,7 @@ import { createMultiBelt } from './multi.js';
   });
 
   function setMode(m, updateHash = true, saveHist = false) {
+    if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     state.mode = m;
     setNavActive('btnMode1', m === 1);
     setNavActive('btnMode2', m === 2);
@@ -3085,7 +3093,7 @@ import { createMultiBelt } from './multi.js';
     }
 
     if (updateHash) {
-      const h = ({ 1: '#/tension', 2: '#/length', 3: '#/ratio', 4: '#/counter', 5: '#/multi' })[m];
+      const h = ({ 3: '#/ratio', 4: '#/counter', 5: '#/belt' })[m];
       history.replaceState(null, '', h);
     }
     if (isMulti) {
@@ -3112,12 +3120,15 @@ import { createMultiBelt } from './multi.js';
     updateAll();
   });
 
+  // 舊網址 #/tension、#/length、#/multi 都導到皮帶計算
+  function modeFromHash() {
+    if (location.hash === '#/ratio') return 3;
+    if (location.hash === '#/counter') return 4;
+    return 5;
+  }
   window.addEventListener('hashchange', () => {
-    if (location.hash === '#/length') setMode(2, false);
-    else if (location.hash === '#/ratio') setMode(3, false);
-    else if (location.hash === '#/counter') setMode(4, false);
-    else if (location.hash === '#/tension') setMode(1, false);
-    else if (location.hash === '#/multi') setMode(5, false);
+    const m = modeFromHash();
+    if (m !== state.mode) setMode(m, m === 5 && location.hash !== '#/belt');
   });
 
   document.getElementById('btnMode1').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(1, true, true); });
@@ -4295,10 +4306,7 @@ import { createMultiBelt } from './multi.js';
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
-  if (location.hash === '#/length') state.mode = 2;
-  else if (location.hash === '#/ratio') state.mode = 3;
-  else if (location.hash === '#/counter') state.mode = 4;
-  else if (location.hash === '#/multi') state.mode = 5;
+  state.mode = modeFromHash();
 
   applyLanguageStaticText();
   syncInputsFromState();
@@ -4308,7 +4316,7 @@ import { createMultiBelt } from './multi.js';
   }
   renderIdlerCards();
   renderGearItemCards();
-  setMode(state.mode, false, false);
+  setMode(state.mode, state.mode === 5 && location.hash !== '#/belt', false);
   resetView();
   updateAll();
   recordHistory();

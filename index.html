@@ -40,17 +40,17 @@
       <div class="nav-panel" id="nav-panel">
         <p class="nav-section" id="navSectionModeLabel">計算模式 (Mode)</p>
         <div class="nav-group" id="nav-group">
-          <a class="nav-link is-active" href="#/tension" id="btnMode1" aria-current="page">
+          <a class="nav-link is-active" href="#/belt" id="btnMode5" aria-current="page">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-layers.svg#icon-layers"></use></svg>
+            <span id="navMode5Text">皮帶計算</span>
+          </a>
+          <a class="nav-link" href="#/tension" id="btnMode1" hidden>
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-settings.svg#icon-settings"></use></svg>
             <span id="navMode1Text">模式一：找惰輪位置</span>
           </a>
-          <a class="nav-link" href="#/length" id="btnMode2">
+          <a class="nav-link" href="#/length" id="btnMode2" hidden>
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-box.svg#icon-box"></use></svg>
             <span id="navMode2Text">模式二：算皮帶長度</span>
-          </a>
-          <a class="nav-link" href="#/multi" id="btnMode5">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-layers.svg#icon-layers"></use></svg>
-            <span id="navMode5Text">多輪皮帶系統</span>
           </a>
           <a class="nav-link nav-link-spaced" href="#/ratio" id="btnMode3">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-link.svg#icon-link"></use></svg>
@@ -571,8 +571,8 @@
           </div>
           <div class="stat stat-tile">
             <div class="stat-head">
-              <span class="stat-label" id="mbStatUpLabel">建議皮帶（較長）</span>
-              <span class="tag">UPPER</span>
+              <span class="stat-label" id="mbStatUpLabel">皮帶齒數</span>
+              <span class="tag">BELT</span>
             </div>
             <div class="stat-body">
               <span class="stat-value num" id="mbResUp">--</span>
@@ -581,8 +581,8 @@
           </div>
           <div class="stat stat-tile">
             <div class="stat-head">
-              <span class="stat-label" id="mbStatDownLabel">建議皮帶（較短）</span>
-              <span class="tag">LOWER</span>
+              <span class="stat-label" id="mbStatDownLabel">中心距</span>
+              <span class="tag">C-C</span>
             </div>
             <div class="stat-body">
               <span class="stat-value num" id="mbResDown">--</span>
@@ -605,7 +605,7 @@
           <aside class="form-pane" id="mbFormPane">
             <div class="pane-group">
               <div class="card card--flush">
-                <div class="card-head"><h2 id="mbCardBeltTitle">1. 皮帶與範例</h2></div>
+                <div class="card-head"><h2 id="mbCardBeltTitle">1. 皮帶與目標</h2></div>
                 <div class="card-body">
                   <div class="form-grid form-grid--2">
                     <div class="field">
@@ -616,7 +616,70 @@
                       <label class="field-label" id="mbPresetLabel" for="mbPreset">載入範例</label>
                       <div class="select-wrap"><select id="mbPreset"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
                     </div>
+                    <div class="field">
+                      <label class="field-label" id="mbTargetModeLabel" for="mbTargetMode">目標</label>
+                      <div class="select-wrap"><select id="mbTargetMode"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" id="mbUnitLabel" for="mbUnit">單位</label>
+                      <div class="select-wrap"><select id="mbUnit"><option value="mm">mm</option><option value="in">in</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                    </div>
                   </div>
+
+                  <div class="mb-target-group" id="mbTeethGroup">
+                    <p class="mb-note" id="mbTargetHelp"></p>
+                    <div class="field">
+                      <label class="field-label" id="mbTargetTeethLabel" for="mbTargetTeeth">目標皮帶齒數</label>
+                      <div class="mb-stepper">
+                        <button type="button" class="icon-button" id="mbTeethMinus" aria-label="少一齒"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+                        <input type="number" inputmode="numeric" id="mbTargetTeeth" min="20" max="2000" step="1" />
+                        <button type="button" class="icon-button" id="mbTeethPlus" aria-label="多一齒"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+                        <span class="mb-note num" id="mbTargetTeethMm"></span>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" id="mbTensionWheelLabel" for="mbTensionWheel">用哪個輪調整</label>
+                      <div class="select-wrap"><select id="mbTensionWheel"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                    </div>
+                    <div class="mb-tension-fields" id="mbTensionFields">
+                      <div class="form-grid form-grid--2">
+                        <div class="field">
+                          <label class="field-label" id="mbTensionAxisLabel" for="mbTensionAxis">移動方向</label>
+                          <div class="select-wrap"><select id="mbTensionAxis"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                        </div>
+                        <div class="field" id="mbTensionRefField">
+                          <label class="field-label" id="mbTensionRefLabel" for="mbTensionRef">連線基準輪</label>
+                          <div class="select-wrap"><select id="mbTensionRef"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                        </div>
+                      </div>
+                      <label class="checkbox"><input type="checkbox" id="mbTensionAuto" checked /> <span id="mbTensionAutoText">自動保持剛好張緊</span></label>
+                      <button type="button" class="button" id="mbSnapNow"><span id="mbSnapNowText">移到剛好張緊的位置</span></button>
+                    </div>
+                    <p class="mb-note" id="mbTensionStatus" aria-live="polite"></p>
+                  </div>
+
+                  <div class="mb-target-group" id="mbCenterGroup" hidden>
+                    <p class="mb-note" id="mbCenterHelp"></p>
+                    <div class="form-grid form-grid--2">
+                      <div class="field">
+                        <label class="field-label" id="mbCenterALabel" for="mbCenterA">基準輪</label>
+                        <div class="select-wrap"><select id="mbCenterA"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" id="mbCenterBLabel" for="mbCenterB">移動輪</label>
+                        <div class="select-wrap"><select id="mbCenterB"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" id="mbCenterDistLabel" for="mbCenterDist">目標中心距</label>
+                      <div class="input-wrap">
+                        <input type="number" inputmode="decimal" id="mbCenterDist" min="1" step="0.5" />
+                        <span class="unit-addon" id="mbCenterUnit">mm</span>
+                      </div>
+                    </div>
+                    <div class="mb-suggest" id="mbSuggest"></div>
+                  </div>
+
                   <label class="checkbox"><input type="checkbox" id="mbAutoOrder" checked /> <span id="mbAutoOrderText">自動決定皮帶繞行順序（避免皮帶交叉）</span></label>
                 </div>
               </div>
@@ -636,27 +699,7 @@
               </div>
 
               <div class="card card--flush">
-                <div class="card-head"><h2 id="mbCardTensionTitle">3. 完美張緊軌跡</h2></div>
-                <div class="card-body">
-                  <p class="mb-note" id="mbTensionHelp"></p>
-                  <div class="field">
-                    <label class="field-label" id="mbTensionWheelLabel" for="mbTensionWheel">張緊輪</label>
-                    <div class="select-wrap"><select id="mbTensionWheel"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
-                  </div>
-                  <div class="mb-tension-fields" id="mbTensionFields" hidden>
-                    <div class="field">
-                      <label class="field-label" id="mbTargetTeethLabel" for="mbTargetTeeth">目標皮帶齒數</label>
-                      <input type="number" inputmode="numeric" id="mbTargetTeeth" min="20" max="2000" step="1" />
-                    </div>
-                    <label class="checkbox"><input type="checkbox" id="mbTensionSnap" checked /> <span id="mbTensionSnapText">拖曳張緊輪時吸附到軌跡</span></label>
-                    <button type="button" class="button button--primary" id="mbSnapNow"><span id="mbSnapNowText">移到完美張緊位置</span></button>
-                    <p class="mb-note" id="mbTensionStatus" aria-live="polite"></p>
-                  </div>
-                </div>
-              </div>
-
-              <div class="card card--flush">
-                <div class="card-head"><h2 id="mbCardResultTitle">4. 各輪計算結果</h2></div>
+                <div class="card-head"><h2 id="mbCardResultTitle">3. 各輪計算結果</h2></div>
                 <div class="card-body">
                   <p class="mb-order num" id="mbOrderLine"></p>
                   <div id="mbWarnings" class="mb-warnings" aria-live="polite"></div>
@@ -684,6 +727,13 @@
           <section class="canvas-pane" aria-label="CAD">
             <div class="canvas-hud-row">
               <div class="canvas-hud-top">
+                <button type="button" class="icon-button" id="mbUndo" title="上一步 (Ctrl+Z)" aria-label="上一步 (Ctrl+Z)" disabled>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                </button>
+                <button type="button" class="icon-button" id="mbRedo" title="下一步 (Ctrl+Y)" aria-label="下一步 (Ctrl+Y)" disabled>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+                </button>
+                <span class="hud-divider"></span>
                 <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
                 <button type="button" class="button button--sm" id="mbPaneToggle" aria-expanded="true" aria-controls="mbFormPane"><span id="mbPaneToggleText">收起設定</span></button>
                 <span class="hud-hint" id="mbCanvasHint">拖曳移動輪子 · 雙擊空白處新增惰輪 · 方向鍵微調</span>
