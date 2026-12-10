@@ -1,0 +1,5 @@
+<svg id="icon-tool-counter" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="8" cy="12" r="3.6"/>
+  <path d="M11.60 12.00L13.40 12.00M10.55 14.55L11.82 15.82M8.00 15.60L8.00 17.40M5.45 14.55L4.18 15.82M4.40 12.00L2.60 12.00M5.45 9.45L4.18 8.18M8.00 8.40L8.00 6.60M10.55 9.45L11.82 8.18"/>
+  <path d="M16.5 7v10M20.5 7v10M15 10h7M15 14h7"/>
+</svg>

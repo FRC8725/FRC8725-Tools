@@ -1,0 +1,33 @@
+/* =============================================================
+   對比度修正（僅 FRC8725-Tools 使用）
+
+   ⚠ 規範例外：Design-Docs 規定色碼只能寫在 tokens.css 與 base.css 的衍生 token 區段。
+   使用者決定先在本工具把文字對比度拉到 WCAG 2.1 AA（一般文字 4.5:1、大字 3:1），
+   暫不改設計規範。日後要全系列採用，請把這些值搬進 design-system 的 tokens.css／base.css
+   與 theme-light.css 並刪除本檔。
+
+   做法：只覆寫同名 token，再新增 --color-primary-text（橘色當「文字」用時的顏色）。
+   ============================================================= */
+:root {
+  --color-text-muted: #a3a3a3;      /* 原 #7d7d7d 在卡片底色上只有 3.1–3.7:1 */
+  --color-primary: #c2523b;         /* 白字在橘色按鈕上 4.6:1（原 4.43:1），色相幾乎不變 */
+  --color-primary-hover: #ad4632;   /* 按鈕 hover 改成變深，白字仍有 5.6:1 */
+  --color-primary-text: #ec7a62;    /* 深色底上的橘色文字 ≥ 4.8:1 */
+}
+:root[data-theme="light"] {
+  --color-primary: #c2523b;
+  --color-primary-hover: #a8432f;
+  --color-primary-text: #a8432f;    /* 白／淺灰底與淺橘底上 ≥ 4.6:1 */
+  --color-success: #19702f;
+  --color-warning: #8a4f00;
+  --color-danger: #b42323;
+}
+/* 白色主題的側欄仍是深色 */
+:root[data-theme="light"] .rail {
+  --color-text-muted: #a3a3a3;
+  --color-primary: #c2523b;
+  --color-primary-hover: #ad4632;
+  --color-primary-text: #ec7a62;
+}
+.nav-link:active, .nav-link.is-active { color: var(--color-primary-text); }
+.badge--primary { color: var(--color-primary-text); }

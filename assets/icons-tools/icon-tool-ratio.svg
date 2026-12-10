@@ -1,0 +1,6 @@
+<svg id="icon-tool-ratio" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="8" cy="14.5" r="4.2"/>
+  <path d="M12.20 14.50L14.00 14.50M10.97 17.47L12.24 18.74M8.00 18.70L8.00 20.50M5.03 17.47L3.76 18.74M3.80 14.50L2.00 14.50M5.03 11.53L3.76 10.26M8.00 10.30L8.00 8.50M10.97 11.53L12.24 10.26"/>
+  <circle cx="17.5" cy="7" r="2.3"/>
+  <path d="M19.49 8.15L20.88 8.95M17.50 9.30L17.50 10.90M15.51 8.15L14.12 8.95M15.51 5.85L14.12 5.05M17.50 4.70L17.50 3.10M19.49 5.85L20.88 5.05"/>
+</svg>

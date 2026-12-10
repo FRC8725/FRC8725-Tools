@@ -1,0 +1,72 @@
+/* =============================================================
+   白色主題（僅 FRC8725-Tools 使用）
+
+   ⚠ 規範例外：Design-Docs 規定色碼只能寫在 tokens.css 與 base.css 的衍生 token 區段。
+   使用者決定白色主題先只在本工具試用、暫不加進設計規範，所以淺色 token 放在這個檔案。
+   日後若要全系列採用，請把這整段搬進 design-system/tokens/tokens.css 與 base.css
+   的衍生 token 區段，並刪除本檔。
+
+   做法：只在 <html data-theme="light"> 時覆寫「同名」token，元件與 app.css 完全不用改。
+   白色為主，原本的深灰黑（文字、側欄）與橘色主色為輔。
+   ============================================================= */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* tokens.css 同名 token */
+  --color-bg: #f4f4f4;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #ebebeb;
+  --color-border-soft: #e0e0e0;
+  --color-border: #c2c2c2;
+  --color-text: #121212;
+  --color-text-muted: #5c5c5c;
+  --color-primary: #c6543d;
+  --color-primary-hover: #a8432f;
+  --color-info: #0a6aa1;
+  --color-info-text: #075580;
+  --color-info-surface: rgb(10 106 161 / 8%);
+  --color-info-surface-strong: rgb(10 106 161 / 14%);
+  --color-info-border: rgb(10 106 161 / 28%);
+  --color-success: #1d7a33;
+  --color-warning: #9a5800;
+  --color-danger: #c62828;
+  --color-backdrop: rgb(0 0 0 / 40%);
+  --shadow-floating: 0 4px 20px rgb(0 0 0 / 14%);
+
+  /* base.css 衍生 token */
+  --color-primary-surface: rgb(198 84 61 / 10%);
+  --color-primary-border: rgb(198 84 61 / 38%);
+  --color-success-surface: rgb(29 122 51 / 9%);
+  --color-success-border: rgb(29 122 51 / 32%);
+  --color-warning-surface: rgb(154 88 0 / 9%);
+  --color-warning-border: rgb(154 88 0 / 32%);
+  --color-danger-surface: rgb(198 40 40 / 8%);
+  --color-danger-border: rgb(198 40 40 / 30%);
+  --color-neutral-surface: rgb(0 0 0 / 4%);
+  --color-neutral-border: rgb(0 0 0 / 12%);
+  --color-hover-overlay: rgb(0 0 0 / 4%);
+  --color-active-overlay: rgb(0 0 0 / 8%);
+  --color-selected-surface: rgb(10 106 161 / 10%);
+  --color-skeleton: rgb(0 0 0 / 7%);
+}
+
+/* 側欄維持原本的深色，作為白色主題的黑色輔助色 */
+:root[data-theme="light"] .rail {
+  color-scheme: dark;
+  --color-surface-1: #252525;
+  --color-surface-2: #393939;
+  --color-border-soft: #393939;
+  --color-border: #4f4f4f;
+  --color-text: #fff;
+  --color-text-muted: #a3a3a3;
+  --color-primary: #c6543d;
+  --color-primary-hover: #ce6651;
+  --color-info: #87d1ff;
+  --color-hover-overlay: rgb(255 255 255 / 5%);
+  --color-neutral-surface: rgb(255 255 255 / 6%);
+  --color-neutral-border: rgb(255 255 255 / 12%);
+  --color-warning: #ffbc5e;
+  --color-warning-surface: rgb(255 188 94 / 12%);
+  --color-warning-border: rgb(255 188 94 / 30%);
+  color: var(--color-text);
+}
