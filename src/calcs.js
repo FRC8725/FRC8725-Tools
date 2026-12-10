@@ -81,7 +81,9 @@ const SOURCES = {
     ['Physics Forums: max acceleration before a robot tips over', 'https://www.physicsforums.com/threads/what-is-the-maximum-rate-of-acceleration-before-my-robot-tips-over.556848/'],
     ['National Academies: Rating Rollover Resistance（SSF = T ÷ 2H）', 'https://nap.nationalacademies.org/read/10308/chapter/4'],
     ['University of Florida Design Lab: Center of Gravity', 'https://web.mae.ufl.edu/designlab/Class%20Projects/Background%20Information/Center%20of%20gravity.htm'],
-    ['WPILib DCMotor（底盤加減速度）', 'https://github.wpilib.org/allwpilib/docs/release/cpp/classfrc_1_1_d_c_motor.html']
+    ['WPILib DCMotor（底盤加減速度）', 'https://github.wpilib.org/allwpilib/docs/release/cpp/classfrc_1_1_d_c_motor.html'],
+    ['CTRE Phoenix 6: OpenLoopRampsConfigs（電壓斜率秒數）', 'https://api.ctr-electronics.com/phoenix6/release/java/com/ctre/phoenix6/configs/OpenLoopRampsConfigs.html'],
+    ['WPILib: Slew Rate Limiter', 'https://docs.wpilib.org/en/stable/docs/software/advanced-controls/filters/slew-rate-limiter.html']
   ],
   spring: [
     ['Bansbach: Gas Spring Force Diagram（壓縮比、力量曲線）', 'https://www.globalspec.com/BansbachEasylift/ref/GasSpring_ForceDiagram.pdf'],
@@ -405,7 +407,12 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     tiles([
       { label: t('c_tip_aTip'), tag: safe ? 'OK' : '!', tagClass: safe ? 'badge badge--success' : 'badge badge--danger', value: `${f(aTip, 2)} m/s²`, note: `${f(aTip / G, 2)} g · ${t('c_tip_side')} ${f(lim.side, 1)}` },
       { label: t('c_tip_com'), value: `${f(c.h, 0)} mm`, note: `${f(c.M, 1)} kg · x ${f(c.x, 0)} mm` },
-      { label: t('c_tip_drive'), value: `${f(dt.aReverse, 2)} m/s²`, note: `${t('c_tip_vTop')} ${f(dt.vTop, 2)} m/s · μg ${f(dt.muG, 1)}` }
+      (() => {
+        const vs = dt.voltsFor(aTip * 0.9);
+        const rev = Math.min(v.volts, vs.reverse), st = Math.min(v.volts, vs.start);
+        const value = vs.reverse <= 0 ? t('c_tip_vNone') : (vs.reverse >= v.volts ? fmt(t('c_tip_vAll'), { v: f(v.volts, 1) }) : `≤ ${f(rev, 1)} V`);
+        return { label: t('c_tip_vSafe'), tag: 'V', value, note: fmt(t('c_tip_vNote'), { s: f(st, 1), r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) };
+      })()
     ]);
     const w = [];
     if (dt.muG < aTip) w.push({ level: 'ok', text: fmt(t('c_tip_slipFirst'), { mu: f(dt.muG, 2), a: f(aTip, 2) }) });
@@ -414,6 +421,13 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       w.push({ level: 'danger', text: fmt(t('c_tip_unsafe'), { r: f(dt.aReverse, 2), a: f(aTip, 2) }) });
       w.push({ level: 'warning', text: fmt(t('c_tip_fixLimit'), { i: f(Isafe, 0) }) });
       w.push({ level: 'warning', text: fmt(t('c_tip_fixSlew'), { s: f((aTip * 0.9) / Math.max(dt.vTop, 0.1), 2), a: f(aTip * 0.9, 2) }) });
+      {
+        const vs = dt.voltsFor(aTip * 0.9);
+        w.push({ level: 'warning', text: vs.reverse > 0
+          ? fmt(t('c_tip_fixVolt'), { v: f(Math.min(vs.reverse, v.volts), 1), s: f(Math.min(vs.start, v.volts), 1) })
+          : fmt(t('c_tip_fixVoltNone'), { s: f(Math.min(vs.start, v.volts), 1) }) });
+        w.push({ level: 'warning', text: fmt(t('c_tip_fixRamp'), { r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) });
+      }
     } else {
       w.push({ level: 'ok', text: fmt(t('c_tip_safe'), { r: f(worstDrive, 2), a: f(aTip, 2) }) });
     }
@@ -429,11 +443,13 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
           const d = drivetrain({ motor: m.id, motors: Math.max(1, v.motors), ratio: g, wheelD: v.wheelD, volts, limit: v.limit, mu: v.mu, eff: v.eff, speedLoss: v.speedLoss, mass: Math.max(c.M, 1) });
           const ok = Math.max(d.aReverse, d.aStart) < aTip;
           if (m.id === v.motor && g === v.ratio) hi = rows.length;
-          rows.push([m.name, `${f(g, 2)} : 1`, `${f(d.vTop, 2)} m/s`, `${f(d.aReverse, 2)}`, ok ? t('c_tip_ok') : fmt(t('c_tip_needLimit'), { i: f(d.limitFor(aTip * 0.9), 0) })]);
+          const dv = d.voltsFor(aTip * 0.9);
+          const vcell = dv.reverse <= 0 ? t('c_tip_vNoneShort') : (dv.reverse >= volts ? `${f(volts, 1)} V` : `≤ ${f(dv.reverse, 1)} V`);
+          rows.push([m.name, `${f(g, 2)} : 1`, `${f(d.vTop, 2)} m/s`, `${f(d.aReverse, 2)}`, vcell, ok ? t('c_tip_ok') : fmt(t('c_tip_needLimit'), { i: f(d.limitFor(aTip * 0.9), 0) })]);
         });
       });
     });
-    table(fmt(t('c_tip_table'), { v: f(v.volts, 1), l: v.limit > 0 ? `${f(v.limit, 0)} A` : t('c_none') }), [t('c_tip_motor'), t('c_mech_ratio'), t('c_tip_vTop'), t('c_tip_decel'), t('c_tip_verdict')], rows, hi);
+    table(fmt(t('c_tip_table'), { v: f(v.volts, 1), l: v.limit > 0 ? `${f(v.limit, 0)} A` : t('c_none') }), [t('c_tip_motor'), t('c_mech_ratio'), t('c_tip_vTop'), t('c_tip_decel'), t('c_tip_vCol'), t('c_tip_verdict')], rows, hi);
     // 伸出量 → 翻倒門檻曲線
     const pts = [];
     const maxE = Math.max(v.extMax, v.ext, 1);

@@ -174,7 +174,16 @@ export function drivetrain(p) {
     aBrake: Math.min(fr(brakeI), muG),
     reverseI, brakeI, muG,
     // 讓全力反轉剛好不超過 a 的電流上限（定子電流）
-    limitFor: a => (a * p.mass * r) / (p.motors * mm.kt * p.ratio * eff)
+    limitFor: a => (a * p.mass * r) / (p.motors * mm.kt * p.ratio * eff),
+    // 用電壓控制時（沒有電流限制）不超過減速度 a 的電壓：
+    // 馬達電流 I = (V − ω/Kv) ÷ R。靜止起步 ω = 0 → V ≤ I_a·R；
+    // 全速時反打 −Vr，煞車電流大小 = (Vr + ω/Kv) ÷ R → Vr ≤ I_a·R − ω/Kv（負值代表連 0 V 煞車都會超過）。
+    // 電壓斜率：每秒最多加減 a ÷ vTop 的滿速比例 → (a ÷ vTop) × 額定電壓 V/s。來源：WPILib DCMotor、
+    // CTRE Phoenix OpenLoopRamp、REV SparkMax OpenLoopRampRate 文件。
+    voltsFor: a => {
+      const Ia = (a * p.mass * r) / (p.motors * mm.kt * p.ratio * eff);
+      return { start: Ia * mm.R, reverse: Ia * mm.R - omegaTop / mm.kv, rampVps: (a / Math.max(vTop, 0.05)) * p.volts, rampSec: Math.max(vTop, 0.05) / a };
+    }
   };
 }
 
