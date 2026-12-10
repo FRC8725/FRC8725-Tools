@@ -18,15 +18,33 @@ export const HTD5M = Object.freeze({
   minMesh: 6       // 小輪建議最少嚙合齒數（Gates）
 });
 
+// 滾子鏈條（ANSI）。節徑 PD = p ÷ sin(180°/N)、外徑 OD = p × (0.6 + cot(180°/N))：
+// 來源 Machinery's Handbook（Roller Chain Sprockets）、Autodesk Inventor「Roller Chain Calculation Basics」、
+// USA Roller Chain「Sprocket Diameter」說明。光面惰輪：滾子側 Dp = D + Dr（Autodesk Inventor），
+// 背面（鏈板側）以鏈板高度一半估算。滾子直徑與鏈板高度取自 ANSI 尺寸表（Zoro／McMaster-Carr）。
+export const CHAIN25 = Object.freeze({
+  kind: 'chain', name: '#25', pitch: 6.35, rollerD: 3.302, plateH: 5.842, totalH: 5.842, toothH: 0, pld: 0, minMesh: 5
+});
+export const CHAIN35 = Object.freeze({
+  kind: 'chain', name: '#35', pitch: 9.525, rollerD: 5.08, plateH: 8.839, totalH: 8.839, toothH: 0, pld: 0, minMesh: 5
+});
+
 const TAU = Math.PI * 2;
 
 export function pulleyPitchRadius(teeth, spec = HTD5M) {
+  if (spec.kind === 'chain') return spec.pitch / (2 * Math.sin(Math.PI / teeth));
   return (teeth * spec.pitch) / TAU;
 }
 
-// 皮帶輪外徑 = 節徑 − 2 × PLD
+// 皮帶輪外徑 = 節徑 − 2 × PLD；鏈輪外徑 = p × (0.6 + cot(180°/N))
 export function pulleyOuterRadius(teeth, spec = HTD5M) {
+  if (spec.kind === 'chain') return (spec.pitch * (0.6 + 1 / Math.tan(Math.PI / teeth))) / 2;
   return pulleyPitchRadius(teeth, spec) - spec.pld;
+}
+
+// 節線外側到輪子表面的距離（干涉檢查用）
+function backClearance(spec) {
+  return spec.kind === 'chain' ? spec.plateH / 2 : spec.totalH - spec.toothH - spec.pld;
 }
 
 // 輪子在節線上的有效半徑
@@ -35,6 +53,7 @@ export function pulleyOuterRadius(teeth, spec = HTD5M) {
 export function effectiveRadius(wheel, beltType = 'single', spec = HTD5M) {
   if (wheel.kind === 'pulley') return pulleyPitchRadius(wheel.teeth, spec);
   const r = wheel.od / 2;
+  if (spec.kind === 'chain') return wheel.side === 'inside' ? r + spec.rollerD / 2 : r + spec.plateH / 2;
   const toothSide = wheel.side === 'inside' || beltType === 'double';
   return toothSide ? r + spec.toothH + spec.pld : r + (spec.totalH - spec.toothH - spec.pld);
 }
@@ -299,7 +318,7 @@ export function checkInterference(wheels, sol, spec = HTD5M) {
   const n = wheels.length;
   const phys = wheels.map(w => physicalRadius(w, spec));
   // 皮帶節線離輪子表面至少要有「背面到節線」的距離
-  const clear = phys.map(r => r + (spec.totalH - spec.toothH - spec.pld) - 0.3);
+  const clear = phys.map(r => r + backClearance(spec) - 0.3);
 
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
@@ -342,4 +361,46 @@ export function checkInterference(wheels, sol, spec = HTD5M) {
 export function beltLengthFixed(wheelsInOrder, beltType = 'single', spec = HTD5M) {
   const r = solveMultiBelt(wheelsInOrder, beltType, spec);
   return r.valid ? r.totalLen : NaN;
+}
+
+// 一鍵修復用的「連續」干涉量：輪子互相重疊的深度、皮帶穿進輪子的最大深度（mm）。
+// checkInterference 只回答有沒有問題；這裡回答差多少，讓最佳化知道往哪邊移比較好。
+export function interferenceDepth(wheels, sol, spec = HTD5M, step = 2) {
+  const n = wheels.length;
+  const phys = wheels.map(w => physicalRadius(w, spec));
+  const clear = phys.map(r => r + backClearance(spec) - 0.3);
+  let overlap = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const d = Math.hypot(wheels[i].x - wheels[j].x, wheels[i].y - wheels[j].y);
+      const need = phys[i] + phys[j] + 0.5;
+      if (d < need) overlap += need - d;
+    }
+  }
+  if (!sol || !sol.valid) return { overlap, belt: 0 };
+  const worst = new Array(n).fill(0);
+  const test = (x, y, a, b) => {
+    for (let k = 0; k < n; k++) {
+      if (k === a || k === b) continue;
+      const pen = clear[k] + 0.5 - Math.hypot(x - wheels[k].x, y - wheels[k].y);
+      if (pen > worst[k]) worst[k] = pen;
+    }
+  };
+  for (const seg of sol.segs) {
+    const steps = Math.max(2, Math.ceil(seg.len / step));
+    for (let q = 1; q < steps; q++) {
+      const u = q / steps;
+      test(seg.p1.x + (seg.p2.x - seg.p1.x) * u, seg.p1.y + (seg.p2.y - seg.p1.y) * u, seg.from, seg.to);
+    }
+  }
+  sol.wheels.forEach((r, i) => {
+    if (!r || r.excluded || r.wrap <= 0) return;
+    const steps = Math.max(2, Math.ceil((r.r * r.wrap) / step));
+    const dir = r.drawCCW ? 1 : -1;
+    for (let q = 0; q <= steps; q++) {
+      const a = r.startAng + dir * r.wrap * (q / steps);
+      test(wheels[i].x + r.r * Math.cos(a), wheels[i].y + r.r * Math.sin(a), i, i);
+    }
+  });
+  return { overlap, belt: worst.reduce((a, b) => a + b, 0) };
 }

@@ -48,7 +48,7 @@ export async function encodeCode(kind, obj) {
 // 接受代碼本身、含代碼的分享連結，或舊版連結；回傳 { kind: 'B'|'G', data } 或 null
 export async function decodeCode(text) {
   const raw = String(text || '').trim();
-  const m = raw.match(/8725([BG])1([zj])\.([A-Za-z0-9_-]+)/);
+  const m = raw.match(/8725([BGC])1([zj])\.([A-Za-z0-9_-]+)/);
   try {
     if (m) {
       const json = m[2] === 'z' ? await inflate(b64uToBytes(m[3])) : fromBase64Url(m[3]);

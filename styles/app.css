@@ -618,3 +618,46 @@
 
 /* 貼上分享代碼對話框 */
 .share-code-input { width: 100%; min-height: 96px; resize: vertical; font-family: var(--font-mono, monospace); font-size: 12px; word-break: break-all; }
+
+/* ---------- 計算器（齒輪中心距 / 機構速度 / 重心翻倒 / 彈簧平衡） ---------- */
+.calc-view[hidden] { display: none; }
+.calc-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.calc-results {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--color-bg);
+}
+.calc-results > * { flex: 0 0 auto; }
+.calc-results .card-head { padding: var(--space-3) var(--space-4); }
+.calc-results .card-body { padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); }
+.calc-chart { display: block; width: 100%; height: 280px; }
+.calc-field-wide { grid-column: 1 / -1; }
+.calc-rows { display: grid; gap: var(--space-2); }
+.calc-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: var(--space-1);
+  align-items: center;
+}
+.calc-row:not(.calc-row--head) { padding-top: var(--space-2); border-top: 1px solid var(--color-border-soft); }
+.calc-row-name { grid-column: 1 / 5; grid-row: 1; }
+.calc-row-del { grid-column: 5; grid-row: 1; }
+.calc-row > input[type="number"] { grid-row: 2; }
+.calc-row input { width: 100%; min-width: 0; }
+.calc-row--head { font-size: 12px; color: var(--color-text-muted); }
+.calc-row-hi td { background: var(--color-selected-surface); font-weight: 600; }
+.calc-sources { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); font-size: 13px; }
+.calc-sources a { color: var(--color-text); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 768px) {
+  .calc-view { flex: 0 0 auto; }
+  .calc-bench { display: flex; flex-direction: column; }
+  .calc-results { overflow: visible; padding: var(--space-3); }
+  .calc-chart { height: 220px; }
+}
+.mb-fix-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.mb-fix-row .mb-note { flex: 1 1 200px; }

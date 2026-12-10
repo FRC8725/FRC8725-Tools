@@ -1,12 +1,13 @@
 // 模式五：多輪皮帶系統（多個皮帶輪＋惰輪，可設內側／外側，支援雙面皮帶）
 // 介面層：表單、畫布、結果。幾何計算在 multi-core.js。
 import {
-  HTD5M, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
-  checkInterference
+  HTD5M, CHAIN25, CHAIN35, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
+  checkInterference,
+  interferenceDepth
 } from './multi-core.js';
 import { confirmDialog } from './ui/dialog.js';
 import { escapeHtml } from './ui/dom.js';
-import { shareUrl, encodeCode, copyText, exportAnnotatedPng } from './share.js';
+import { encodeCode, copyText, exportAnnotatedPng } from './share.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
 const MAX_WHEELS = 10;
@@ -94,7 +95,28 @@ function readColor(el, name) {
   return getComputedStyle(el).color;
 }
 
-export function createMultiBelt({ t, toast, pasteCode }) {
+export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
+  // 鏈條模式時，同一個 key 有 _chain 版本就用它（例如「皮帶齒數」→「鏈節數」）
+  let stateReady = false;
+  const t = key => {
+    if (stateReady && (state.beltType === 'chain25' || state.beltType === 'chain35')) {
+      const v = tBase(key + '_chain');
+      if (v !== key + '_chain') return v;
+    }
+    return tBase(key);
+  };
+  const BU = () => t('mbBeltUnit');
+  function beltTypeLabel() {
+    return tBase({ single: 'mbBeltSingle', double: 'mbBeltDouble', chain25: 'mbChain25', chain35: 'mbChain35' }[state.beltType] || 'mbBeltSingle');
+  }
+  // 頁首標題與網址跟著傳動件切換（皮帶 #/belt、鏈條 #/chain）
+  function syncTitle() {
+    if (!active) return;
+    const chain = state.beltType === 'chain25' || state.beltType === 'chain35';
+    const h = chain ? '#/chain' : '#/belt';
+    if (location.hash !== h) { try { history.replaceState(null, '', location.pathname + location.search + h); } catch (_) { /* 略過 */ } }
+    onKindChange && onKindChange(chain);
+  }
   const root = document.getElementById('multiView');
   const canvas = document.getElementById('multiCanvas');
   const ctx = canvas.getContext('2d');
@@ -103,6 +125,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   const warnEl = document.getElementById('mbWarnings');
 
   let state = normalize(load() || clone(PRESETS.two));
+  stateReady = true;
   const hist = { stack: [], ptr: -1, timer: 0, restoring: false, typing: false };
   const typing = fn => { hist.typing = true; try { fn(); } finally { hist.typing = false; } };
   let expanded = -1;
@@ -207,6 +230,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     set('mbCardMethodTitle', 'mbCardMethod');
     set('mbMethodBody', 'mbMethodBody');
     set('mbFitText', 'mbFit');
+    if (!fixing) document.getElementById('mbAutoFix').textContent = t('mbAutoFix');
     set('mbExportPngText', 'mbExportPng');
     set('mbShareLinkText', 'mbShareLink');
     set('mbLegPulley', 'mbLegendPulley');
@@ -215,8 +239,10 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     canvas.setAttribute('aria-label', t('mbCanvasAria'));
 
     const beltSel = document.getElementById('mbBeltType');
-    beltSel.innerHTML = optionHtml('single', t('mbBeltSingle'), state.beltType) +
-      optionHtml('double', t('mbBeltDouble'), state.beltType);
+    beltSel.innerHTML = optionHtml('single', tBase('mbBeltSingle'), state.beltType) +
+      optionHtml('double', tBase('mbBeltDouble'), state.beltType) +
+      optionHtml('chain25', tBase('mbChain25'), state.beltType) +
+      optionHtml('chain35', tBase('mbChain35'), state.beltType);
     const presetSel = document.getElementById('mbPreset');
     presetSel.innerHTML = optionHtml('', t('mbPresetPick'), '') +
       optionHtml('two', t('mbPresetTwo'), '') +
@@ -396,7 +422,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     const len = Math.hypot(nx, ny) || 1;
     nx /= len; ny /= len;
     const w = { kind, teeth: 18, od: 22, side: 'inside', x: 0, y: 0 };
-    const push = physicalRadius(w) + 15;
+    const push = physR(w) + 15;
     w.x = Math.round((mx + nx * push) * 2) / 2;
     w.y = Math.round((my + ny * push) * 2) / 2;
     ws.push(w);
@@ -431,7 +457,10 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   }
 
   document.getElementById('mbBeltType').addEventListener('change', e => {
-    state.beltType = e.target.value === 'double' ? 'double' : 'single';
+    state.beltType = ['double', 'chain25', 'chain35'].includes(e.target.value) ? e.target.value : 'single';
+    renderStatic();
+    renderList();
+    syncTitle();
     update();
   });
   document.getElementById('mbPreset').addEventListener('change', e => {
@@ -466,8 +495,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     return st;
   }
   document.getElementById('mbShareLink').addEventListener('click', async () => {
-    const url = await shareUrl('belt', 'B', sharePayload());
-    toast(t(await copyText(url) ? 'mbShareCopied' : 'mbShareFailed'));
+    copyCodeFor(sharePayload());
   });
   document.getElementById('mbExportPng').addEventListener('click', async () => {
     if (!sol || !sol.valid) { toast(t('mbExportInvalid')); return; }
@@ -481,11 +509,11 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     if (T().mode === 'teeth') {
       const [ia, ib] = centerPair();
       const A = state.wheels[ia], B = state.wheels[ib];
-      lines.push(`${t('mbStatTarget')} ${T().teeth} ${TU} · ${fmtLen(sol.totalLen)}` + (A && B && ia !== ib ? ` · C-C ${t('mbWheel')} ${ia + 1}↔${ib + 1} ${fmtLen(Math.hypot(B.x - A.x, B.y - A.y))}` : ''));
+      lines.push(`${t('mbStatTarget')} ${T().teeth} ${BU()} · ${fmtLen(sol.totalLen)}` + (A && B && ia !== ib ? ` · C-C ${t('mbWheel')} ${ia + 1}↔${ib + 1} ${fmtLen(Math.hypot(B.x - A.x, B.y - A.y))}` : ''));
     } else {
-      lines.push(`${t('mbStatCenter')} ${fmtLen(T().center)} · ${t('mbStatBeltOut')} ${sol.teethDown} / ${sol.teethUp} ${TU}`);
+      lines.push(`${t('mbStatCenter')} ${fmtLen(T().center)} · ${t('mbStatBeltOut')} ${sol.teethDown} / ${sol.teethUp} ${BU()}`);
     }
-    lines.push(`${t('mbStatLen')} ${fmtLen(sol.totalLen)} (${sol.teethExact.toFixed(2)} ${TU}) · ${state.beltType === 'double' ? t('mbBeltDouble') : t('mbBeltSingle')}`);
+    lines.push(`${t('mbStatLen')} ${fmtLen(sol.totalLen)} (${sol.teethExact.toFixed(2)} ${BU()}) · ${beltTypeLabel()}`);
     const rows = state.wheels.map((w, i) => {
       const r = sol.wheels[i];
       return [
@@ -538,7 +566,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   function saveMeta(e) {
     const m = e.summary || {};
     const parts = [fmt(t('mbSaveWheels'), { n: m.wheels || e.state.wheels.length })];
-    if (m.teeth) parts.push(`${m.teeth} ${t('mbTeethUnit')}`);
+    if (m.teeth) parts.push(`${m.teeth} ${e.state && /^chain/.test(e.state.beltType) ? tBase('mbBeltUnit_chain') : tBase('mbBeltUnit')}`);
     if (m.center) parts.push(`C-C ${fmtLen(m.center)}`);
     const d = new Date(e.savedAt || 0);
     if (!Number.isNaN(d.getTime())) parts.push(d.toLocaleDateString());
@@ -651,8 +679,13 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   // 目標：齒數（調整張緊輪或中心距）或中心距（列出建議皮帶）
   // ---------------------------------------------------------------
   const T = () => state.target;
+  // 傳動件規格：HTD-5M 皮帶（單面／雙面）或 #25／#35 鏈條
+  const isChain = () => state.beltType === 'chain25' || state.beltType === 'chain35';
+  const SPEC = () => (state.beltType === 'chain25' ? CHAIN25 : (state.beltType === 'chain35' ? CHAIN35 : HTD5M));
+  const BT = () => (state.beltType === 'double' ? 'double' : 'single');
+  const physR = w => physicalRadius(w, SPEC());
   const K = () => state.tension;
-  function targetLen() { return T().teeth * HTD5M.pitch; }
+  function targetLen() { return T().teeth * SPEC().pitch; }
   function tensionUsable() {
     const k = K().idx;
     return T().mode === 'teeth' && k >= 0 && state.wheels[k] && !state.wheels[k].locked && sol && sol.valid && sol.order.includes(k) && T().teeth > 0;
@@ -662,14 +695,14 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   function lengthWithWheelAt(k, x, y) {
     const ws = sol.order.map(i => (i === k ? { ...state.wheels[i], x, y } : state.wheels[i]));
     const me = { ...state.wheels[k], x, y };
-    const pr = physicalRadius(me);
+    const pr = physR(me);
     for (let i = 0; i < state.wheels.length; i++) {
       if (i === k) continue;
       const o = state.wheels[i];
-      if (Math.hypot(o.x - x, o.y - y) < pr + physicalRadius(o)) return NaN;
+      if (Math.hypot(o.x - x, o.y - y) < pr + physR(o)) return NaN;
     }
     // 只接受實際可行的位置：輪子要真的壓到皮帶，皮帶不能交叉或反折
-    const r = solveMultiBelt(ws, state.beltType, undefined, { ccw: state.autoOrder });
+    const r = solveMultiBelt(ws, BT(), SPEC(), { ccw: state.autoOrder });
     if (!r.valid || r.crossed) return NaN;
     if (r.warnings.some(w => w.code === 'wrapSuspicious' || w.code === 'noContact')) return NaN;
     return r.totalLen;
@@ -775,7 +808,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     if (!state.wheels[k] || !sol.order.includes(k)) return [];
     const w = state.wheels[k];
     return [sol.teethUp, sol.teethDown].filter((v, i, arr) => arr.indexOf(v) === i).map(teeth => {
-      const p = solveWheelFor(k, axis, ref, w.x, w.y, teeth * HTD5M.pitch);
+      const p = solveWheelFor(k, axis, ref, w.x, w.y, teeth * SPEC().pitch);
       if (!p) return { teeth, ok: false };
       const move = Math.hypot(p.x - w.x, p.y - w.y);
       const A = state.wheels[a];
@@ -823,12 +856,12 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     const list = suggestions();
     if (!list.length) return '';
     return (withHead ? `<p class="mb-note">${t('mbSugHead')}</p>` : '') + list.map(sg => {
-      if (!sg.ok) return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${t('mbSugFail')}</span>
+      if (!sg.ok) return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${BU()}</b> · ${fmtLen(sg.teeth * SPEC().pitch)}</span><span class="mb-note">${t('mbSugFail')}</span>
         <button type="button" class="button button--sm" data-apply="${sg.teeth}">${t('mbSugApply')}</button></div>`;
       const how = sg.move < 0.05 ? t('mbSugNow') : sg.useT
         ? fmt(t('mbSugMove'), { n: sg.k + 1, d: fmtLen(sg.move) })
         : fmt(t('mbSugCenter'), { d: (sg.dc > 0 ? '+' : '') + fmtLen(sg.dc) });
-      return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${t('mbTeethUnit')}</b> · ${fmtLen(sg.teeth * HTD5M.pitch)}</span><span class="mb-note">${how}</span>
+      return `<div class="mb-sug"><span class="num"><b>${sg.teeth} ${BU()}</b> · ${fmtLen(sg.teeth * SPEC().pitch)}</span><span class="mb-note">${how}</span>
         <button type="button" class="button button--sm" data-apply="${sg.teeth}">${t('mbSugApply')}</button></div>`;
     }).join('');
   }
@@ -1014,6 +1047,8 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   function undo() { clearTimeout(hist.timer); recordNow(); restore(hist.ptr - 1); }
   function redo() { restore(hist.ptr + 1); }
   document.getElementById('mbUndo').addEventListener('click', undo);
+  warnEl.addEventListener('click', e => { if (e.target.closest('[data-autofix]')) autoFix(); });
+  document.getElementById('mbAutoFix').addEventListener('click', autoFix);
   document.getElementById('mbRedo').addEventListener('click', redo);
 
   // 全部展開／收起、左側面板收起
@@ -1082,9 +1117,9 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       lab.textContent = t('mbStatBeltOut');
       tag.textContent = 'BELT';
       const up = sol.teethUp, down = sol.teethDown;
-      setText('mbResMain', up === down ? `${up} ${TU}` : `${down} / ${up} ${TU}`);
+      setText('mbResMain', up === down ? `${up} ${BU()}` : `${down} / ${up} ${BU()}`);
       setText('mbResMainNote', up === down ? t('mbTensionOkShort')
-        : fmt(t('mbBeltOutNote'), { x: sol.teethExact.toFixed(2), d: fmtLen(L - down * HTD5M.pitch), u: fmtLen(up * HTD5M.pitch - L) }));
+        : fmt(t('mbBeltOutNote'), { x: sol.teethExact.toFixed(2), d: fmtLen(L - down * SPEC().pitch), u: fmtLen(up * SPEC().pitch - L) }));
       return;
     }
     lab.textContent = t('mbStatCenterOut');
@@ -1109,7 +1144,8 @@ export function createMultiBelt({ t, toast, pasteCode }) {
         : t('mbErrFew');
       ['mbResMain', 'mbResLen', 'mbResMesh'].forEach(id => setText(id, '--'));
       ['mbResMainNote', 'mbResLenNote', 'mbResMeshNote'].forEach(id => setText(id, ''));
-      warnEl.innerHTML = `<div class="callout callout--danger mb-warn">${msg}</div>`;
+      warnEl.innerHTML = `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button><span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div><div class="callout callout--danger mb-warn">${msg}</div>`;
+      syncFixButtons();
       tableEl.innerHTML = '';
       badge.className = 'badge badge--danger';
       badge.textContent = '!';
@@ -1122,7 +1158,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     const L = sol.totalLen;
     const TU = t('mbTeethUnit');
     setText('mbResLen', fmtLen(L));
-    setText('mbResLenNote', `${sol.teethExact.toFixed(2)} ${TU}`);
+    setText('mbResLenNote', `${sol.teethExact.toFixed(2)} ${BU()}`);
     renderMainTile(L);
 
     let minMesh = null, minIdx = -1;
@@ -1142,7 +1178,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
           <td>${t('mbContactNone')}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
       }
       const mesh = (r.mesh === null || r.contact !== 'teeth') ? '—' : String(r.mesh);
-      const low = r.mesh !== null && r.contact === 'teeth' && r.mesh < HTD5M.minMesh;
+      const low = r.mesh !== null && r.contact === 'teeth' && r.mesh < SPEC().minMesh;
       return `<tr>
         <td><span class="mb-dot${w.kind === 'idler' ? ' mb-dot--idler' : ''}">${i + 1}</span></td>
         <td>${r.contact === 'teeth' ? t('mbContactTeeth') : t('mbContactBack')}</td>
@@ -1171,6 +1207,13 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       ? items.slice().sort((a, b) => (a.level === 'danger' ? 0 : 1) - (b.level === 'danger' ? 0 : 1))
         .map(x => `<div class="callout callout--${x.level} mb-warn">${x.level === 'danger' ? '<strong>' + t('mbErrorLabel') + '</strong>' : ''}${x.text}</div>`).join('')
       : `<div class="callout callout--success mb-warn">${t('mbAllGood')}</div>`;
+    if (needsFix()) {
+      warnEl.insertAdjacentHTML('afterbegin', `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button><span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div>`);
+    }
+    if (fixNote && fixNote.key === JSON.stringify(state.wheels)) {
+      warnEl.insertAdjacentHTML('afterbegin', `<div class="callout callout--${fixNote.ok ? 'success' : (fixNote.ok === null ? 'warning' : 'info')} mb-warn">${escapeHtml(fixNote.text)}</div>`);
+    }
+    syncFixButtons();
     const banner = document.getElementById('mbCanvasError');
     const firstErr = items.find(x => x.level === 'danger');
     banner.hidden = !firstErr;
@@ -1179,11 +1222,11 @@ export function createMultiBelt({ t, toast, pasteCode }) {
   }
 
   // 依目前設定求解；自動排序時先決定繞行順序，再把結果對應回清單編號
-  function solve() {
+  function solve(ws0 = state.wheels, fast = false) {
     let order, excluded = [], excludedOutside = [];
-    if (state.autoOrder) ({ order, excluded, excludedOutside } = autoOrder(state.wheels, state.beltType));
-    else order = state.wheels.map((_, i) => i);
-    const raw = solveMultiBelt(order.map(i => state.wheels[i]), state.beltType, undefined, { ccw: state.autoOrder });
+    if (state.autoOrder) ({ order, excluded, excludedOutside } = autoOrder(ws0, BT(), SPEC()));
+    else order = ws0.map((_, i) => i);
+    const raw = solveMultiBelt(order.map(i => ws0[i]), BT(), SPEC(), { ccw: state.autoOrder });
     const map = k => order[k];
     raw.order = order;
     raw.excluded = excluded;
@@ -1196,18 +1239,226 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     }));
     excluded.forEach(i => raw.warnings.push({ code: excludedOutside.includes(i) ? 'outsideNoContact' : 'notOnBelt', index: i }));
     if (raw.valid) {
-      const ws = new Array(state.wheels.length);
+      const ws = new Array(ws0.length);
       raw.wheels.forEach((r, k) => { ws[map(k)] = { ...r, index: map(k) }; });
       excluded.forEach(i => {
-        ws[i] = { index: i, excluded: true, r: effectiveRadius(state.wheels[i], state.beltType), wrap: 0, wrapDeg: 0, mesh: null, contact: 'none', ccw: null };
+        ws[i] = { index: i, excluded: true, r: effectiveRadius(ws0[i], BT(), SPEC()), wrap: 0, wrapDeg: 0, mesh: null, contact: 'none', ccw: null };
       });
       raw.wheels = ws;
       raw.segs = raw.segs.map(g => ({ ...g, from: map(g.from), to: map(g.to) }));
     }
-    raw.warnings.push(...checkInterference(state.wheels, raw));
+    if (fast) return raw;
+    raw.warnings.push(...checkInterference(ws0, raw, SPEC()));
     const hit = new Set(raw.warnings.filter(w => w.code === 'beltHitsWheel').map(w => w.index));
     raw.warnings = raw.warnings.filter(w => !(w.code === 'notOnBelt' && hit.has(w.index)));
     return raw;
+  }
+
+  // ---------------------------------------------------------------
+  // 一鍵修復：只移動沒固定的輪子（可以一次動好幾個），必要時自動加惰輪
+  // ---------------------------------------------------------------
+  // 打分數：問題越嚴重分數越高；0 附近代表沒有錯誤。再加上移動距離，讓解越接近原本配置越好。
+  const FIX_UNFIXABLE = new Set(['pulleyOnBack']);
+  function fixScore(ws, origin) {
+    const s = solve(ws, true);
+    let bad = 0;
+    const dep = interferenceDepth(ws, s.valid ? s : null, SPEC());
+    bad += dep.overlap * 400;
+    if (!s.valid) {
+      bad += 1e5;
+      if (s.pair) {
+        const [a, b] = s.pair;
+        const d = Math.hypot(ws[a].x - ws[b].x, ws[a].y - ws[b].y);
+        bad += Math.max(0, physR(ws[a]) + physR(ws[b]) + 5 - d) * 400;
+      }
+    } else {
+      bad += dep.belt * 400;
+      const mm = SPEC().minMesh;
+      s.wheels.forEach((r, i) => {
+        const w = ws[i];
+        if (!r || r.excluded || w.kind !== 'pulley' || r.contact !== 'teeth') return;
+        const exact = (w.teeth * r.wrap) / (Math.PI * 2);
+        if (exact < mm + 0.3) bad += (mm + 0.3 - exact) * 300;
+      });
+      for (const w of s.warnings) {
+        if (FIX_UNFIXABLE.has(w.code)) continue;
+        if (w.code === 'wrapSuspicious' || w.code === 'pathCrossed' || w.code === 'outsideNoContact') bad += 3e4;
+        else if (w.code === 'notOnBelt' || w.code === 'noContact') bad += 1.5e4;
+      }
+      if (T().mode === 'teeth' && T().teeth > 0) bad += Math.abs(s.totalLen - targetLen()) * 60;
+    }
+    if (T().mode === 'center') {
+      const { a, b, center } = T();
+      if (ws[a] && ws[b] && a !== b && center > 0) bad += Math.abs(Math.hypot(ws[a].x - ws[b].x, ws[a].y - ws[b].y) - center) * 60;
+    }
+    let move = 0;
+    ws.forEach((w, i) => { if (i < origin.length) move += Math.hypot(w.x - origin[i].x, w.y - origin[i].y); });
+    return { total: bad + move * 0.4, bad, sol: s };
+  }
+
+  // 是否還有「要修」的問題（錯誤、達不到目標齒數）
+  function needsFix() {
+    if (!sol) return false;
+    if (!sol.valid) return true;
+    if (sol.warnings.some(w => !FIX_UNFIXABLE.has(w.code) && warningText(w).level === 'danger')) return true;
+    if (sol.warnings.some(w => ['notOnBelt', 'outsideNoContact', 'pathCrossed', 'lowMesh', 'noContact'].includes(w.code))) return true;
+    return T().mode === 'teeth' && T().teeth > 0 && Math.abs(sol.totalLen - targetLen()) > 0.05;
+  }
+
+  // 圖案搜尋（pattern search）：每個可動輪往 8 個方向試，變好就接受，步長從大到小
+  async function patternSearch(ws, movable, origin, deadline, steps = [64, 32, 16, 8, 4, 2, 1, 0.5, 0.25, 0.1, 0.03]) {
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
+    let cur = fixScore(ws, origin);
+    let lastYield = performance.now();
+    for (const st of steps) {
+      let improved = true, rounds = 0;
+      while (improved && rounds++ < 40) {
+        improved = false;
+        for (const k of movable) {
+          // 8 個方向都試，取最好的那個
+          const w = ws[k], ox = w.x, oy = w.y;
+          let pick = null;
+          for (const [dx, dy] of dirs) {
+            w.x = ox + dx * st; w.y = oy + dy * st;
+            const sc = fixScore(ws, origin);
+            if (sc.total < (pick ? pick.sc.total : cur.total) - 1e-6) pick = { sc, x: w.x, y: w.y };
+          }
+          if (pick) { w.x = pick.x; w.y = pick.y; cur = pick.sc; improved = true; } else { w.x = ox; w.y = oy; }
+          if (performance.now() - lastYield > 40) { await new Promise(r => setTimeout(r, 0)); lastYield = performance.now(); }
+          if (performance.now() > deadline) return cur;
+        }
+      }
+    }
+    return cur;
+  }
+
+  // 新增惰輪的候選位置：每段皮帶的 1/4、1/2、3/4 處，往外推（外側惰輪壓皮帶背）或往外繞（內側惰輪）
+  function idlerCandidates(ws, s) {
+    const out = [];
+    if (!s || !s.valid) return out;
+    const cx = ws.reduce((a, w) => a + w.x, 0) / ws.length, cy = ws.reduce((a, w) => a + w.y, 0) / ws.length;
+    for (const seg of s.segs) {
+      if (seg.len < 30) continue;
+      for (const u of [0.25, 0.5, 0.75]) {
+        const px = seg.p1.x + (seg.p2.x - seg.p1.x) * u, py = seg.p1.y + (seg.p2.y - seg.p1.y) * u;
+        let nx = -(seg.p2.y - seg.p1.y) / seg.len, ny = (seg.p2.x - seg.p1.x) / seg.len;
+        if ((px - cx) * nx + (py - cy) * ny < 0) { nx = -nx; ny = -ny; } // 指向迴圈外面
+        for (const side of ['outside', 'inside']) {
+          const w = { kind: 'idler', od: 22, teeth: 18, side, x: 0, y: 0, added: true };
+          const r = effectiveRadius(w, BT(), SPEC());
+          // 外側惰輪：圓心在皮帶外，往內壓 10 mm；內側惰輪：圓心在皮帶外，讓皮帶繞出去
+          const off = side === 'outside' ? r - 10 : -(r + 10);
+          w.x = +(px + nx * off).toFixed(2); w.y = +(py + ny * off).toFixed(2);
+          out.push(w);
+        }
+      }
+    }
+    return out;
+  }
+
+  let fixing = false, fixNote = null;
+  async function autoFix() {
+    if (fixing || !sol) return;
+    if (!needsFix()) { toast(t('mbFixNothing')); return; }
+    fixing = true;
+    const btns = [...document.querySelectorAll('[data-autofix]')];
+    btns.forEach(b => { b.disabled = true; b.textContent = t('mbFixRunning'); });
+    try {
+      const origin = state.wheels.map(w => ({ x: w.x, y: w.y }));
+      const movable0 = state.wheels.map((w, i) => i).filter(i => !state.wheels[i].locked);
+      const unfix = sol.warnings.filter(w => FIX_UNFIXABLE.has(w.code));
+      const deadline = performance.now() + 8000;
+      // 第一輪：只移動現有輪子。兩種起點取比較好的：
+      // (a) 從原位置做多尺度搜尋；(b) 先找「只動一個輪子、沿某方向直線移動」的最佳位置，再細修
+      let best = null, bestWs = clone(state.wheels);
+      if (movable0.length) {
+        const wsA = clone(state.wheels);
+        const a = await patternSearch(wsA, movable0, origin, deadline);
+        best = a; bestWs = wsA;
+        let ray = null;
+        const dists = []; for (let d = 0.5; d <= 400; d *= 1.15) dists.push(d);
+        for (const k of movable0) {
+          for (let j = 0; j < 24; j++) {
+            const ang = (j / 24) * Math.PI * 2, dx = Math.cos(ang), dy = Math.sin(ang);
+            const tws = clone(state.wheels);
+            for (const d of dists) {
+              tws[k].x = origin[k].x + dx * d; tws[k].y = origin[k].y + dy * d;
+              const sc = fixScore(tws, origin);
+              if (!ray || sc.total < ray.total) ray = { total: sc.total, k, x: tws[k].x, y: tws[k].y };
+            }
+          }
+          await new Promise(r => setTimeout(r, 0));
+        }
+        if (ray) {
+          const wsB = clone(state.wheels);
+          wsB[ray.k].x = ray.x; wsB[ray.k].y = ray.y;
+          const b = await patternSearch(wsB, movable0, origin, deadline, [4, 2, 1, 0.5, 0.25, 0.1, 0.03, 0.01]);
+          if (b.total < best.total) { best = b; bestWs = wsB; }
+        }
+      } else {
+        best = fixScore(bestWs, origin);
+      }
+      // 還沒解決：試著加惰輪（最多 2 個）
+      let added = 0;
+      while (best.bad > 0.5 && added < 2 && bestWs.length < MAX_WHEELS && performance.now() < deadline) {
+        const cands = idlerCandidates(bestWs, best.sol.valid ? best.sol : solve(bestWs, true));
+        if (!cands.length) break;
+        // 先粗評估，取前 3 名再細修
+        const ranked = cands.map(c => { const tws = bestWs.concat([c]); return { c, sc: fixScore(tws, origin).total + 150 * (added + 1) }; })
+          .sort((a, b) => a.sc - b.sc).slice(0, 3);
+        let round = null;
+        for (const { c } of ranked) {
+          const tws = clone(bestWs).concat([clone(c)]);
+          const mv = movable0.concat([tws.length - 1]);
+          const sc = await patternSearch(tws, mv, origin, Math.min(deadline, performance.now() + 1800), [16, 8, 4, 2, 1, 0.5, 0.25, 0.1, 0.03]);
+          const tot = sc.total + 150 * (added + 1);
+          if (!round || tot < round.tot) round = { tot, sc, tws };
+          if (sc.bad <= 0.5) break;
+        }
+        if (!round || round.sc.bad >= best.bad - 1) break;
+        best = round.sc; bestWs = round.tws; added++;
+      }
+      if (best.bad >= fixScore(state.wheels, origin).bad - 0.5 && !added) {
+        showFixResult(null, (movable0.length ? t('mbFixNoBetter') : t('mbFixAllLocked')) + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
+        return;
+      }
+      // 套用：座標取到 0.01 mm
+      bestWs.forEach(w => { w.x = +w.x.toFixed(2); w.y = +w.y.toFixed(2); delete w.added; });
+      const moved = [];
+      bestWs.forEach((w, i) => {
+        if (i >= origin.length) return;
+        const d = Math.hypot(w.x - origin[i].x, w.y - origin[i].y);
+        if (d >= 0.01) moved.push({ n: i + 1, d, x: w.x, y: w.y });
+      });
+      const addedIdx = bestWs.map((_, i) => i).filter(i => i >= origin.length);
+      state.wheels = bestWs;
+      selected = -1;
+      renderList();
+      view.fitted = false;
+      update();
+      const solved = !needsFix();
+      const parts = [];
+      moved.forEach(m => parts.push(fmt(t('mbFixMoved'), { n: m.n, d: fmtLen(m.d), x: fmtLen(m.x), y: fmtLen(m.y) })));
+      addedIdx.forEach(i => parts.push(fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(bestWs[i].x), y: fmtLen(bestWs[i].y) })));
+      const head = solved ? t('mbFixDone') : t('mbFixPartial');
+      showFixResult(solved, head + (parts.length ? '：' + parts.join('；') : '') + '。' + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
+    } finally {
+      fixing = false;
+      document.querySelectorAll('[data-autofix]').forEach(b => { b.textContent = t('mbAutoFix'); });
+      syncFixButtons();
+    }
+  }
+  function showFixResult(ok, text) {
+    fixNote = { ok, text, key: JSON.stringify(state.wheels) };
+    renderResults();
+    toast(text);
+  }
+  function syncFixButtons() {
+    const need = !!sol && needsFix();
+    document.querySelectorAll('[data-autofix]').forEach(b => {
+      b.disabled = fixing || !need;
+      b.classList.toggle('button--primary', need);
+    });
   }
 
   function update() {
@@ -1240,7 +1491,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     if (rect.width < 10 || rect.height < 10) return;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     state.wheels.forEach((w, i) => {
-      const r = Math.max(physicalRadius(w), sol && sol.valid ? sol.wheels[i].r : 0) + HTD5M.totalH + 6;
+      const r = Math.max(physR(w), sol && sol.valid ? sol.wheels[i].r : 0) + SPEC().totalH + 6;
       minX = Math.min(minX, w.x - r); maxX = Math.max(maxX, w.x + r);
       minY = Math.min(minY, w.y - r); maxY = Math.max(maxY, w.y + r);
     });
@@ -1362,7 +1613,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     // 輪子
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
-      const pr = physicalRadius(w) * view.scale;
+      const pr = physR(w) * view.scale;
       const isPulley = w.kind === 'pulley';
       const off = sol && sol.valid && sol.wheels[i] && sol.wheels[i].excluded;
       ctx.globalAlpha = off ? 0.45 : 1;
@@ -1399,7 +1650,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(c.x, c.y, pulleyPitchRadius(w.teeth) * view.scale, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y, pulleyPitchRadius(w.teeth, SPEC()) * view.scale, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -1418,7 +1669,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       ctx.lineJoin = 'round';
       ctx.strokeStyle = paint.primary;
       ctx.globalAlpha = 0.35;
-      ctx.lineWidth = Math.max(3, HTD5M.totalH * view.scale);
+      ctx.lineWidth = Math.max(3, SPEC().totalH * view.scale);
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.lineWidth = 2;
@@ -1448,7 +1699,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     ctx.textBaseline = 'middle';
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
-      const pr = physicalRadius(w) * view.scale;
+      const pr = physR(w) * view.scale;
       const label = (w.kind === 'pulley' ? `${i + 1} · ${w.teeth}T` : `${i + 1} · Ø${w.od}`) + (w.locked ? ' · ' + t('mbLockedShort') : '');
       const tw = ctx.measureText(label).width + 12;
       const lx = c.x, ly = c.y - Math.max(pr, 8) - 16;
@@ -1464,7 +1715,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     if (selected >= 0 && state.wheels[selected]) {
       const w = state.wheels[selected];
       const c = w2s(w.x, w.y);
-      const pr = Math.max(physicalRadius(w) * view.scale, 8);
+      const pr = Math.max(physR(w) * view.scale, 8);
       const txt = `X ${toU(w.x)}  Y ${toU(w.y)} ${state.unit}`;
       ctx.font = `600 12px ${paint.font}`;
       const tw = ctx.measureText(txt).width + 12;
@@ -1486,7 +1737,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     let best = -1, bestD = Infinity;
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
-      const r = Math.max(physicalRadius(w) * view.scale, 18);
+      const r = Math.max(physR(w) * view.scale, 18);
       const d = Math.hypot(px - c.x, py - c.y);
       if (d <= r && d < bestD) { best = i; bestD = d; }
     });
@@ -1509,9 +1760,9 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       // 這樣可以把張緊輪推得更緊或放得更鬆（每次 1 齒），而不是被鎖在原本齒數的軌跡上。
       const Lp = lengthWithWheelAt(i, x, y);
       if (Number.isFinite(Lp)) {
-        const n = Math.max(20, Math.min(2000, Math.round(Lp / HTD5M.pitch)));
+        const n = Math.max(20, Math.min(2000, Math.round(Lp / SPEC().pitch)));
         if (n !== T().teeth) {
-          const q = solveWheelFor(i, K().axis, K().ref, x, y, n * HTD5M.pitch);
+          const q = solveWheelFor(i, K().axis, K().ref, x, y, n * SPEC().pitch);
           if (q) { T().teeth = n; drag && (drag.teethChanged = true); renderTargetForm(); }
         }
       }
@@ -1640,7 +1891,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
     if (!sol || !sol.valid) return '';
     const lines = [];
     lines.push('=== Team 8725 | Multi-Pulley HTD-5M Belt Report ===');
-    lines.push(`Belt: ${state.beltType === 'double' ? 'Double-sided (DD5M)' : 'Single-sided (HTD-5M)'}`);
+    lines.push(`Belt: ${{ double: 'Double-sided (DD5M)', chain25: '#25 roller chain', chain35: '#35 roller chain' }[state.beltType] || 'Single-sided (HTD-5M)'}`);
     state.wheels.forEach((w, i) => {
       const r = sol.wheels[i];
       if (r.excluded) { lines.push(`#${i + 1} not touching belt (inside loop)`); return; }
@@ -1655,7 +1906,7 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       const A = state.wheels[T().a], B = state.wheels[T().b];
       lines.push(`Center distance wheel ${T().a + 1}-${T().b + 1}: ${Math.hypot(B.x - A.x, B.y - A.y).toFixed(2)} mm`);
     }
-    lines.push(`Suggested belts: ${sol.teethUp}T (${sol.teethUp * HTD5M.pitch} mm) / ${sol.teethDown}T (${sol.teethDown * HTD5M.pitch} mm)`);
+    lines.push(`Suggested belts: ${sol.teethUp}T (${sol.teethUp * SPEC().pitch} mm) / ${sol.teethDown}T (${sol.teethDown * SPEC().pitch} mm)`);
     sol.warnings.forEach(w => lines.push(`! ${warningText(w).text}`));
     return lines.join('\n') + '\n';
   }
@@ -1670,7 +1921,17 @@ export function createMultiBelt({ t, toast, pasteCode }) {
       view.fitted = false;
       update();
       recordNow();
+      syncTitle();
     },
+    // 側欄的「皮帶計算」與「鏈條計算」共用這一頁，只切換傳動件
+    setFamily(fam) {
+      const chain = state.beltType === 'chain25' || state.beltType === 'chain35';
+      if (fam === 'chain' && !chain) { state.lastBelt = state.beltType; state.beltType = state.lastChain || 'chain25'; }
+      else if (fam === 'belt' && chain) { state.lastChain = state.beltType; state.beltType = state.lastBelt || 'single'; }
+      else return;
+      if (active) { renderStatic(); renderList(); view.fitted = false; update(); syncTitle(); }
+    },
+    isChain() { return state.beltType === 'chain25' || state.beltType === 'chain35'; },
     applyShared(d) {
       if (!validSetup(d)) return false;
       state = normalize(clone(d));

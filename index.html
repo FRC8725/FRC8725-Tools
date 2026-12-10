@@ -44,6 +44,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-layers.svg#icon-layers"></use></svg>
             <span id="navMode5Text">皮帶計算</span>
           </a>
+          <a class="nav-link" href="#/chain" id="btnModeChain">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-paperclip.svg#icon-paperclip"></use></svg>
+            <span id="navChainText">鏈條計算</span>
+          </a>
           <a class="nav-link" href="#/tension" id="btnMode1" hidden>
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-settings.svg#icon-settings"></use></svg>
             <span id="navMode1Text">模式一：找惰輪位置</span>
@@ -56,7 +60,23 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-link.svg#icon-link"></use></svg>
             <span id="navMode3Text">齒輪比計算</span>
           </a>
-          <a class="nav-link" href="#/counter" id="btnMode4">
+          <a class="nav-link" href="#/gearcd" id="btnMode6">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-settings.svg#icon-settings"></use></svg>
+            <span id="navMode6Text">齒輪中心距</span>
+          </a>
+          <a class="nav-link" href="#/mech" id="btnMode7">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-zap.svg#icon-zap"></use></svg>
+            <span id="navMode7Text">機構速度</span>
+          </a>
+          <a class="nav-link" href="#/tip" id="btnMode8">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-alert.svg#icon-alert"></use></svg>
+            <span id="navMode8Text">重心與翻倒</span>
+          </a>
+          <a class="nav-link" href="#/spring" id="btnMode9">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-refresh.svg#icon-refresh"></use></svg>
+            <span id="navMode9Text">彈簧平衡</span>
+          </a>
+          <a class="nav-link nav-link-spaced" href="#/counter" id="btnMode4">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-search.svg#icon-search"></use></svg>
             <span class="nav-link-stack">
               <span id="navMode4Text">齒輪齒數計數器</span>
@@ -91,6 +111,10 @@
           <button type="button" class="button button--ghost" id="btnTheme" aria-pressed="false">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-zap.svg#icon-zap"></use></svg>
             <span id="btnThemeText">白色主題</span>
+          </button>
+          <button type="button" class="button button--ghost" id="btnPasteCode">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-clipboard.svg#icon-clipboard"></use></svg>
+            <span id="btnPasteCodeText">貼上代碼</span>
           </button>
           <button type="button" class="button button--primary" id="btnCopyAll">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-clipboard.svg#icon-clipboard"></use></svg>
@@ -751,9 +775,10 @@
                   <svg aria-hidden="true" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
                 </button>
                 <span class="hud-divider"></span>
+                <button type="button" class="button button--sm" id="mbAutoFix" data-autofix disabled>一鍵修復</button>
                 <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
                 <button type="button" class="button button--sm" id="mbExportPng"><span id="mbExportPngText">匯出圖片</span></button>
-                <button type="button" class="button button--sm" id="mbShareLink"><span id="mbShareLinkText">複製分享連結</span></button>
+                <button type="button" class="button button--sm" id="mbShareLink"><span id="mbShareLinkText">複製分享代碼</span></button>
                 <button type="button" class="button button--sm" id="mbPaneToggle" aria-expanded="true" aria-controls="mbFormPane"><span id="mbPaneToggleText">收起設定</span></button>
                 <span class="hud-hint" id="mbCanvasHint">拖曳移動輪子 · 雙擊空白處新增惰輪 · 方向鍵微調</span>
               </div>
@@ -770,6 +795,9 @@
           </section>
         </div>
       </div>
+
+      <!-- ================= 機構計算（齒輪中心距、機構速度、重心翻倒、彈簧平衡） ================= -->
+      <div class="calc-view" id="calcView" hidden></div>
     </main>
   </div>
 

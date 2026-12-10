@@ -2,6 +2,7 @@ import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { createMultiBelt } from './multi.js';
+import { createCalcs } from './calcs.js';
 import { encodeCode, decodeCode, takeShareCodeFromHash, copyText, exportAnnotatedPng } from './share.js';
 import { openDialog } from './ui/dialog.js';
 import { escapeHtml } from './ui/dom.js';
@@ -58,6 +59,8 @@ import { escapeHtml } from './ui/dom.js';
     paint.mono = cs.getPropertyValue('--font-mono').trim() || 'monospace';
   }
 
+  const CALC_MODES = { 6: 'gearcd', 7: 'mech', 8: 'tip', 9: 'spring' };
+  let multiFamily = 'belt';
   const state = {
     lang: 'zh',
     mode: 1, // 1: 找惰輪位置, 2: 算皮帶長度, 3: 齒輪比計算, 4: 齒輪齒數計數器(搭配相機)
@@ -117,7 +120,9 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function getGearCardHeaderTitle(node, idx) {
-    const pd = (getPitchRadius(node.teeth) * 2).toFixed(2);
+    const pd = (isSprocket(node)
+      ? (node.type === 'sprocket35' ? 9.525 : 6.35) / Math.sin(Math.PI / node.teeth)
+      : getPitchRadius(node.teeth) * 2).toFixed(2);
     const customName = (node && node.name ? node.name : '').trim();
     const prefix = customName
       ? `#0${idx + 1} · ${customName}`
@@ -323,6 +328,8 @@ import { escapeHtml } from './ui/dom.js';
     return `${valMm.toFixed(2)} mm`;
   }
 
+  const isSprocket = n => !!n && (n.type === 'sprocket25' || n.type === 'sprocket35');
+  const GEAR_NODE_TYPES = ['gear', 'pulley', 'sprocket25', 'sprocket35'];
   function getPitchRadius(teeth) {
     return (teeth * PITCH) / (2 * Math.PI);
   }
@@ -427,7 +434,7 @@ import { escapeHtml } from './ui/dom.js';
           const nextNode = state.gearNodes[edge.to];
           const sym = edge.kind === 'coaxial'
             ? (state.lang === 'en' ? ' ==[Coaxial]== ' : ' ==[共軸]== ')
-            : (edge.kind === 'mesh' ? ' ⚙ ' : '  belt  ');
+            : (edge.kind === 'mesh' ? ' ⚙ ' : (edge.kind === 'chain' ? '  chain  ' : '  belt  '));
           queue.push({
             idx: edge.to,
             speed: cur.speed * edge.speedMult,
@@ -691,6 +698,9 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('navMode5Text').textContent = t('navMode5');
     document.getElementById('navMode4SubText').textContent = t('navMode4Sub');
     document.getElementById('btnCopyAllText').textContent = t('copyReport');
+    document.getElementById('btnPasteCodeText').textContent = t('topPasteCode');
+    [['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
+      .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
 
     document.getElementById('statLabel1').textContent = t('stat1');
     document.getElementById('statLabel2').textContent = t('stat2');
@@ -846,7 +856,8 @@ import { escapeHtml } from './ui/dom.js';
 
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
-      specBadge.textContent = isMode4 ? t('badgeExperimental') : 'HTD-5M (Pitch 5mm)';
+      specBadge.textContent = isMode4 ? t('badgeExperimental')
+        : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : 'HTD-5M (Pitch 5mm)'));
       specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
     }
 
@@ -861,8 +872,13 @@ import { escapeHtml } from './ui/dom.js';
     const showBeltPanel = (state.mode === 1) || isZero;
     document.getElementById('mode1Panel').style.display = showBeltPanel ? 'block' : 'none';
 
-    document.getElementById('topbarModeDesc').textContent = t('descMode' + state.mode);
-    if (isMode5) {
+    const chainNow = isMode5 && multiFamily === 'chain';
+    document.getElementById('topbarModeDesc').textContent = chainNow ? t('descChain') : t('descMode' + state.mode);
+    if (chainNow) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarChain');
+    } else if (CALC_MODES[state.mode]) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarMode' + state.mode);
+    } else if (isMode5) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode5');
     } else if (isMode3) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode3');
@@ -929,6 +945,8 @@ import { escapeHtml } from './ui/dom.js';
               <div class="select-wrap"><select id="gearType_${i}" class="gear-type-sel" data-gidx="${i}">
                 <option value="pulley" ${node.type === 'pulley' ? 'selected' : ''}>${t('typePulley')}</option>
                 <option value="gear" ${node.type === 'gear' ? 'selected' : ''}>${t('typeGear')}</option>
+                <option value="sprocket25" ${node.type === 'sprocket25' ? 'selected' : ''}>${t('typeSprocket25')}</option>
+                <option value="sprocket35" ${node.type === 'sprocket35' ? 'selected' : ''}>${t('typeSprocket35')}</option>
               </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
             </div>
             <div class="field">
@@ -2344,7 +2362,7 @@ import { escapeHtml } from './ui/dom.js';
     const stBadge = document.getElementById('stBadge');
     const stDetail = document.getElementById('stDetail');
 
-    if (state.mode === 5) return;
+    if (state.mode === 5 || CALC_MODES[state.mode]) return;
     if (state.mode === 4) {
       draw();
       return;
@@ -2701,7 +2719,8 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function drawGearNodeLabels(node, idx, c, outerR, labelOffset = 0) {
-    const typeName = node.type === 'gear' ? (state.lang === 'en' ? 'Gear' : '齒輪') : (state.lang === 'en' ? 'Pulley' : '皮帶輪');
+    const typeName = node.type === 'gear' ? (state.lang === 'en' ? 'Gear' : '齒輪')
+      : (isSprocket(node) ? `${node.type === 'sprocket35' ? '#35' : '#25'} ${state.lang === 'en' ? 'Sprocket' : '鏈輪'}` : (state.lang === 'en' ? 'Pulley' : '皮帶輪'));
     const customName = (node.name || '').trim();
     const baseText = customName
       ? `#0${idx + 1} ${customName} (${node.teeth}T)`
@@ -2748,15 +2767,15 @@ import { escapeHtml } from './ui/dom.js';
       const pa = w2s(na.x, na.y);
       const pb = w2s(nb.x, nb.y);
 
-      if (lk.kind === 'belt') {
+      if (lk.kind === 'belt' || lk.kind === 'chain') {
         const ra = getPitchRadius(na.teeth);
         const rb = getPitchRadius(nb.teeth);
         const seg1 = getTangent({ x: na.x, y: na.y, r: ra, s: 1 }, { x: nb.x, y: nb.y, r: rb, s: 1 });
         const seg2 = getTangent({ x: nb.x, y: nb.y, r: rb, s: 1 }, { x: na.x, y: na.y, r: ra, s: 1 });
         ctx.save();
-        ctx.setLineDash([7, 4]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = paint.belt;
+        ctx.setLineDash(lk.kind === 'chain' ? [2, 3] : [7, 4]);
+        ctx.lineWidth = lk.kind === 'chain' ? 3 : 2;
+        ctx.strokeStyle = lk.kind === 'chain' ? paint.text : paint.belt;
         [seg1, seg2].forEach(s => {
           if (!s) return;
           const t1 = w2s(s.t1x, s.t1y), t2 = w2s(s.t2x, s.t2y);
@@ -2811,7 +2830,7 @@ import { escapeHtml } from './ui/dom.js';
           isHover,
           true,
           isCenterHover,
-          paint.info
+          isSprocket(node) ? paint.muted : paint.info
         );
         drawGearNodeLabels(node, idx, c, baseLabelRPx, labelOffsets[idx]);
       }
@@ -2847,7 +2866,7 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function drawNow() {
-    if (state.mode === 5) return;
+    if (state.mode === 5 || CALC_MODES[state.mode]) return;
     const rect = syncCanvasAspect();
     ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -3062,6 +3081,7 @@ import { escapeHtml } from './ui/dom.js';
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
+      if (CALC_MODES[state.mode]) return;
       if (state.mode === 5) {
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -3082,16 +3102,20 @@ import { escapeHtml } from './ui/dom.js';
 
   function setMode(m, updateHash = true, saveHist = false) {
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
+    if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
     state.mode = m;
+    setNavActive('btnModeChain', m === 5 && multiFamily === 'chain');
+    [6, 7, 8, 9].forEach(k => setNavActive('btnMode' + k, m === k));
     setNavActive('btnMode1', m === 1);
     setNavActive('btnMode2', m === 2);
     setNavActive('btnMode3', m === 3);
     setNavActive('btnMode4', m === 4);
-    setNavActive('btnMode5', m === 5);
+    setNavActive('btnMode5', m === 5 && multiFamily !== 'chain');
 
     const isMulti = m === 5;
-    document.getElementById('mainWorkbench').hidden = isMulti;
-    if (isMulti) document.getElementById('beltSummaryStrip').style.display = 'none';
+    const isCalc = !!CALC_MODES[m];
+    document.getElementById('mainWorkbench').hidden = isMulti || isCalc;
+    if (isMulti || isCalc) document.getElementById('beltSummaryStrip').style.display = 'none';
 
     syncModeAndZeroIdlerUI();
 
@@ -3102,14 +3126,21 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (updateHash) {
-      const h = ({ 3: '#/ratio', 4: '#/counter', 5: '#/belt' })[m];
+      const h = ({ 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
       history.replaceState(null, '', h);
     }
     if (isMulti) {
+      calcs.deactivate();
+      multi.setFamily(multiFamily);
       multi.activate();
       return;
     }
     multi.deactivate();
+    if (isCalc) {
+      calcs.activate(CALC_MODES[m]);
+      return;
+    }
+    calcs.deactivate();
     locusDirty = true;
     resetView();
     updateAll();
@@ -3126,6 +3157,7 @@ import { escapeHtml } from './ui/dom.js';
     renderCamDbList();
     updateCameraSidebarDOM();
     multi.relabel();
+    calcs.refresh();
     updateAll();
   });
 
@@ -3137,13 +3169,13 @@ import { escapeHtml } from './ui/dom.js';
       id: Number.isFinite(+n.id) ? +n.id : i + 1,
       name: String(n.name || '').slice(0, 28),
       teeth: Math.max(6, Math.min(400, Math.round(+n.teeth) || 18)),
-      type: n.type === 'pulley' ? 'pulley' : 'gear',
+      type: GEAR_NODE_TYPES.includes(n.type) ? n.type : 'gear',
       role: ['input', 'output'].includes(n.role) ? n.role : 'none',
       x: Math.max(-5000, Math.min(5000, +n.x || 0)), y: Math.max(-5000, Math.min(5000, +n.y || 0)), phase: +n.phase || 0
     }));
     const links = (Array.isArray(d.gearLinks) ? d.gearLinks : [])
       .filter(l => l && Number.isInteger(l.a) && Number.isInteger(l.b) && l.a >= 0 && l.b >= 0 && l.a < nodes.length && l.b < nodes.length && l.a !== l.b)
-      .map(l => ({ a: l.a, b: l.b, kind: l.kind === 'belt' ? 'belt' : 'mesh' }));
+      .map(l => ({ a: l.a, b: l.b, kind: l.kind === 'belt' || l.kind === 'chain' ? l.kind : 'mesh' }));
     state.gearNodes = nodes;
     state.gearLinks = links;
     if (state.mode !== 3) setMode(3, true);
@@ -3161,6 +3193,14 @@ import { escapeHtml } from './ui/dom.js';
     if (r.kind === 'B') {
       if (state.mode !== 5) setMode(5, true);
       return multi.applyShared(r.data);
+    }
+    if (r.kind === 'C') {
+      const id = calcs.applyShared(r.data);
+      if (!id) return false;
+      const m = +Object.keys(CALC_MODES).find(k => CALC_MODES[k] === id);
+      if (state.mode === m) calcs.activate(id); else setMode(m, true);
+      showToast(t('c_shareLoaded'));
+      return true;
     }
     if (r.kind === 'G') {
       const ok = applyRatioShared(r.data);
@@ -3192,6 +3232,16 @@ import { escapeHtml } from './ui/dom.js';
     });
   }
   document.getElementById('btnRatioPaste').addEventListener('click', openPasteCodeDialog);
+  document.getElementById('btnPasteCode').addEventListener('click', openPasteCodeDialog);
+  // 在頁面任何非輸入框的地方 Ctrl+V 一串 8725 代碼，直接載入
+  document.addEventListener('paste', async e => {
+    const tg = e.target;
+    if (tg && (tg.closest('input, textarea, select, [contenteditable="true"]') || tg.closest('dialog'))) return;
+    const txt = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    if (!/8725[BGC]1[zj]\./.test(txt)) return;
+    e.preventDefault();
+    if (!(await loadShareCode(txt))) showToast(t('codeDlgBad'));
+  });
   document.getElementById('btnRatioShare').addEventListener('click', async () => {
     const payload = {
       gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2) })),
@@ -3207,7 +3257,7 @@ import { escapeHtml } from './ui/dom.js';
     const roleTxt = r => (r === 'input' ? t('roleInputTag') : (r === 'output' ? t('roleOutputTag') : t('roleNoneTag')));
     const rows = state.gearNodes.map((n, i) => [
       `${i + 1}${n.name ? ' ' + n.name : ''}`,
-      `${n.type === 'pulley' ? t('mbLegendPulley') : t('ratioGearShort')} ${n.teeth}T`,
+      `${n.type === 'pulley' ? t('mbLegendPulley') : (isSprocket(n) ? t(n.type === 'sprocket35' ? 'typeSprocket35' : 'typeSprocket25') : t('ratioGearShort'))} ${n.teeth}T`,
       roleTxt(n.role),
       `${(+n.x).toFixed(1)}, ${(+n.y).toFixed(1)} mm`
     ]);
@@ -3223,13 +3273,16 @@ import { escapeHtml } from './ui/dom.js';
   function modeFromHash() {
     if (location.hash === '#/ratio' || location.hash.startsWith('#/ratio?')) return 3;
     if (location.hash === '#/counter') return 4;
+    if (location.hash === '#/chain') return 11;
+    for (const [k, id] of Object.entries(CALC_MODES)) if (location.hash === '#/' + id) return +k;
     return 5;
   }
   window.addEventListener('hashchange', () => {
     const sh = takeShareCodeFromHash();
     if (sh) { loadShareCode(sh.code); return; }
     const m = modeFromHash();
-    if (m !== state.mode) setMode(m, m === 5 && location.hash !== '#/belt');
+    const curM = state.mode === 5 && multiFamily === 'chain' ? 11 : state.mode;
+    if (m !== curM) setMode(m, m === 5 && location.hash !== '#/belt');
   });
 
   document.getElementById('btnMode1').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(1, true, true); });
@@ -3237,6 +3290,8 @@ import { escapeHtml } from './ui/dom.js';
   document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); });
   document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); });
   document.getElementById('btnMode5').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(5, true, false); });
+  document.getElementById('btnModeChain').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(11, true, false); });
+  [6, 7, 8, 9].forEach(k => document.getElementById('btnMode' + k).addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(k, true, false); }));
 
   // 模式四：相機與齒數計數器事件綁定
   function toggleCamFreeze() {
@@ -3996,6 +4051,9 @@ import { escapeHtml } from './ui/dom.js';
           if (nA.type === 'pulley' && nB.type === 'pulley') {
             state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'belt' });
             showToast(t('toastBeltLinked'));
+          } else if (isSprocket(nA) && nA.type === nB.type) {
+            state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'chain' });
+            showToast(t('toastChainLinked'));
           } else if (nA.type === 'gear' && nB.type === 'gear') {
             state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'mesh' });
             snapTwoGearsToMesh(srcIdx, dstIdx);
@@ -4261,6 +4319,12 @@ import { escapeHtml } from './ui/dom.js';
   });
 
   document.getElementById('btnCopyAll').addEventListener('click', () => {
+    if (CALC_MODES[state.mode]) {
+      const tiles = [...document.querySelectorAll('#calcTiles .stat')].map(el => `${el.querySelector('.stat-label').textContent}: ${el.querySelector('.stat-value').textContent} (${el.querySelector('.stat-note').textContent})`);
+      const notes = [...document.querySelectorAll('#calcWarn .callout')].map(el => `- ${el.textContent}`);
+      copyText(`=== Team 8725 | ${document.getElementById('topbarModeTitle').textContent} ===\n${tiles.join('\n')}\n${notes.join('\n')}\n`).then(ok => showToast(t(ok ? 'toastReportCopied' : 'mbShareFailed')));
+      return;
+    }
     if (state.mode === 5) {
       const txt = multi.reportText();
       if (!txt) return;
@@ -4432,6 +4496,7 @@ import { escapeHtml } from './ui/dom.js';
     refreshPaint();
     syncThemeButton();
     multi.refresh();
+    calcs.refresh();
     draw();
   }
   document.getElementById('btnTheme').addEventListener('click', () => {
@@ -4439,7 +4504,20 @@ import { escapeHtml } from './ui/dom.js';
   });
 
   // 初始化啟動
-  const multi = createMultiBelt({ t, toast, pasteCode: () => openPasteCodeDialog() });
+  const multi = createMultiBelt({
+    t, toast, pasteCode: () => openPasteCodeDialog(),
+    onKindChange: chain => {
+      multiFamily = chain ? 'chain' : 'belt';
+      if (state.mode !== 5) return;
+      setNavActive('btnMode5', !chain);
+      setNavActive('btnModeChain', chain);
+      syncModeAndZeroIdlerUI();
+    }
+  });
+  const calcs = createCalcs({
+    t, toast, pasteCode: () => openPasteCodeDialog(),
+    getRatio: () => { const g = solveGearRatioSystem(); return g && g.valid ? g.reductionRatio : null; }
+  });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
