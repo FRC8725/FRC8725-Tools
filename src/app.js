@@ -4278,6 +4278,42 @@ import { createMultiBelt } from './multi.js';
   });
   try { if (localStorage.getItem(SIDEBAR_KEY) === '1') shellEl.classList.add('is-collapsed'); } catch (_) {}
 
+  // 有滑鼠的桌面：側欄平常收成圖示列，滑鼠移過去（或鍵盤聚焦）時浮出展開，不推擠右側內容。
+  // 觸控裝置維持原本的點擊收合按鈕。
+  const hoverRailMQ = window.matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
+  let railLeaveTimer = 0;
+  let railSavedCollapsed = shellEl.classList.contains('is-collapsed');
+  function railPeek(open) {
+    if (!shellEl.classList.contains('is-hover-rail')) return;
+    clearTimeout(railLeaveTimer);
+    if (open) {
+      shellEl.classList.add('is-peek');
+    } else {
+      railLeaveTimer = setTimeout(() => {
+        if (railEl.matches(':hover') || railEl.contains(document.activeElement)) return;
+        shellEl.classList.remove('is-peek');
+      }, 180);
+    }
+  }
+  function applyHoverRail() {
+    if (hoverRailMQ.matches) {
+      if (!shellEl.classList.contains('is-hover-rail')) railSavedCollapsed = shellEl.classList.contains('is-collapsed');
+      shellEl.classList.add('is-hover-rail');
+      shellEl.classList.remove('is-peek', 'is-collapsed');
+    } else if (shellEl.classList.contains('is-hover-rail')) {
+      shellEl.classList.remove('is-hover-rail', 'is-peek');
+      shellEl.classList.toggle('is-collapsed', railSavedCollapsed);
+    }
+    syncShellLabels();
+  }
+  railEl.addEventListener('mouseenter', () => railPeek(true));
+  railEl.addEventListener('mouseleave', () => railPeek(false));
+  railEl.addEventListener('focusin', () => railPeek(true));
+  railEl.addEventListener('focusout', () => railPeek(false));
+  railEl.addEventListener('click', e => { if (e.target.closest('.nav-link')) { e.target.closest('.nav-link').blur(); railPeek(false); } });
+  hoverRailMQ.addEventListener('change', applyHoverRail);
+  applyHoverRail();
+
   function currentTheme() {
     return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   }

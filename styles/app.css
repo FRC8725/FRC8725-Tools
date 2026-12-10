@@ -546,6 +546,15 @@
 .mb-save-empty { margin: var(--space-2) 0 0; }
 .mb-save-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 
+/* 桌面滑鼠：側欄滑過才浮出（不推擠內容；收起時只裁切寬度，不改版面，避免點擊時位置跳動） */
+.shell.is-hover-rail { --rail-width: var(--rail-collapsed); }
+.shell.is-hover-rail .sidebar-toggle { display: none; }
+.shell.is-hover-rail .rail { z-index: 40; width: var(--rail-collapsed); overflow: hidden; transition: width var(--duration-layout) ease, box-shadow var(--duration-layout) ease; }
+.shell.is-hover-rail.is-peek .rail { width: var(--rail-expanded); box-shadow: var(--shadow-floating); }
+.shell.is-hover-rail .nav-link, .shell.is-hover-rail .brand { width: calc(var(--rail-expanded) - 32px); flex: 0 0 auto; }
+.shell.is-hover-rail :is(.brand-copy, .nav-section, .nav-link > span, .nav-count) { white-space: nowrap; transition: opacity var(--duration-layout) ease; }
+.shell.is-hover-rail:not(.is-peek) :is(.brand-copy, .nav-section, .nav-link > span, .nav-count) { opacity: 0; }
+
 /* -------------------------------------------------------------
    5. 響應式（只用 1100 / 900 / 768 / 480）
    ------------------------------------------------------------- */
