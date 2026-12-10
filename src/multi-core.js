@@ -80,7 +80,7 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
   if (inside.length < 2) {
     const cx = wheels.reduce((a, w) => a + w.x, 0) / wheels.length;
     const cy = wheels.reduce((a, w) => a + w.y, 0) / wheels.length;
-    return { order: idx.sort((a, b) => Math.atan2(wheels[a].y - cy, wheels[a].x - cx) - Math.atan2(wheels[b].y - cy, wheels[b].x - cx)), excluded: [] };
+    return { order: idx.sort((a, b) => Math.atan2(wheels[a].y - cy, wheels[a].x - cx) - Math.atan2(wheels[b].y - cy, wheels[b].x - cx)), excluded: [], excludedOutside: [] };
   }
 
   const SAMPLES = 96;
@@ -113,19 +113,54 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
   const seen = new Set();
   const ringU = ring.filter(i => (seen.has(i) ? false : seen.add(i)));
   const excluded = inside.filter(i => !seen.has(i));
-  if (ringU.length < 2) return { order: idx, excluded: [] };
+  if (ringU.length < 2) return { order: idx, excluded: [], excludedOutside: [] };
 
-  const buckets = ringU.map(() => []);
-  for (const o of outside) {
-    const p = wheels[o];
-    let best = 0, bestD = Infinity, bestU = 0;
-    for (let k = 0; k < ringU.length; k++) {
-      const a = wheels[ringU[k]], b = wheels[ringU[(k + 1) % ringU.length]];
+  // 外側輪如果整個在皮帶外面（離凸包邊界的距離 ≥ 背面節圓半徑），皮帶碰不到它
+  const poly = hull;
+  const insidePoly = (x, y) => {
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k], b = poly[(k + 1) % poly.length];
+      if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < 0) return false;
+    }
+    return true;
+  };
+  const distPoly = (x, y) => {
+    let d = Infinity;
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k], b = poly[(k + 1) % poly.length];
       const vx = b.x - a.x, vy = b.y - a.y;
       const L2 = vx * vx + vy * vy || 1;
-      const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2));
-      const d = Math.hypot(p.x - (a.x + u * vx), p.y - (a.y + u * vy));
-      if (d < bestD) { bestD = d; best = k; bestU = u; }
+      const u = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / L2));
+      d = Math.min(d, Math.hypot(x - (a.x + u * vx), y - (a.y + u * vy)));
+    }
+    return d;
+  };
+  const excludedOutside = [];
+  const pushing = outside.filter(o => {
+    const w = wheels[o];
+    if (insidePoly(w.x, w.y) || distPoly(w.x, w.y) < effectiveRadius(w, beltType, spec)) return true;
+    excludedOutside.push(o);
+    return false;
+  });
+
+  // 凸包上跨兩個輪子的邊就是皮帶直線段；外側輪插進離它最近的那一段
+  const bridges = [];
+  for (let k = 0; k < hull.length; k++) {
+    const a = hull[k], b = hull[(k + 1) % hull.length];
+    if (a.i === b.i) continue;
+    const ka = ringU.indexOf(a.i);
+    bridges.push({ a, b, k: ka });
+  }
+  const buckets = ringU.map(() => []);
+  for (const o of pushing) {
+    const p = wheels[o];
+    let best = 0, bestD = Infinity, bestU = 0;
+    for (const br of bridges) {
+      const vx = br.b.x - br.a.x, vy = br.b.y - br.a.y;
+      const L2 = vx * vx + vy * vy || 1;
+      const u = Math.max(0, Math.min(1, ((p.x - br.a.x) * vx + (p.y - br.a.y) * vy) / L2));
+      const d = Math.hypot(p.x - (br.a.x + u * vx), p.y - (br.a.y + u * vy));
+      if (d < bestD) { bestD = d; best = br.k; bestU = u; }
     }
     buckets[best].push({ o, u: bestU });
   }
@@ -134,7 +169,7 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
     order.push(r);
     buckets[k].sort((a, b) => a.u - b.u).forEach(x => order.push(x.o));
   });
-  return { order, excluded };
+  return { order, excluded: excluded.concat(excludedOutside), excludedOutside };
 }
 
 function segmentsCross(a, b, c, d) {
@@ -145,7 +180,8 @@ function segmentsCross(a, b, c, d) {
 }
 
 // wheels：依皮帶繞行順序排列。回傳每段切線、每輪包角、總長與警告。
-export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
+// opts.ccw = true：wheels 已確定是逆時針繞行（自動排序的結果），不再用面積猜方向。
+export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M, opts = {}) {
   const warnings = [];
   if (!Array.isArray(wheels) || wheels.length < 2) {
     return { valid: false, error: 'tooFew', warnings };
@@ -154,7 +190,7 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
   // 以「內側輪」的中心多邊形判斷繞行方向；使用者順序若為順時針，內部反轉成逆時針計算。
   const insidePts = wheels.filter(w => w.side === 'inside');
   const area = polygonArea(insidePts.length >= 3 ? insidePts : wheels);
-  const reversed = area < 0;
+  const reversed = opts.ccw ? false : area < 0;
   const order = wheels.map((_, i) => i);
   if (reversed) order.reverse();
 
@@ -224,18 +260,6 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
     }
   }
 
-  // 皮帶直線段穿過其他輪子：實際上皮帶會撞到該輪
-  for (const seg of segs) {
-    for (const node of nodes) {
-      if (node.index === seg.from || node.index === seg.to) continue;
-      const vx = seg.p2.x - seg.p1.x, vy = seg.p2.y - seg.p1.y;
-      const L2 = vx * vx + vy * vy || 1;
-      const u = Math.max(0, Math.min(1, ((node.x - seg.p1.x) * vx + (node.y - seg.p1.y) * vy) / L2));
-      const d = Math.hypot(node.x - (seg.p1.x + u * vx), node.y - (seg.p1.y + u * vy));
-      if (d < node.r - 0.5) warnings.push({ code: 'spanHitsWheel', index: node.index, from: seg.from, to: seg.to });
-    }
-  }
-
   // 簡單閉合迴圈：內側包角總和 − 外側包角總和 = 360°；不等於時代表皮帶路徑交叉（8 字形）或順序有誤
   let signed = 0;
   for (const r of result) signed += wheels[r.index].side === 'outside' ? -r.wrap : r.wrap;
@@ -265,4 +289,57 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
     teethDown: Math.floor(teethExact + 1e-9),
     warnings
   };
+}
+
+// 干涉檢查：沿整條皮帶（直線段＋包覆弧）每約 1 mm 取一點，
+// 檢查有沒有穿過「不是這一段兩端」的任何輪子；也檢查輪子本體互相重疊。
+// wheels：全部輪子（含沒接觸皮帶的）；sol：已對應回 wheels 編號的求解結果。
+export function checkInterference(wheels, sol, spec = HTD5M) {
+  const issues = [];
+  const n = wheels.length;
+  const phys = wheels.map(w => physicalRadius(w, spec));
+  // 皮帶節線離輪子表面至少要有「背面到節線」的距離
+  const clear = phys.map(r => r + (spec.totalH - spec.toothH - spec.pld) - 0.3);
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const d = Math.hypot(wheels[i].x - wheels[j].x, wheels[i].y - wheels[j].y);
+      if (d < phys[i] + phys[j] - 0.05) issues.push({ code: 'wheelsOverlap', a: i, b: j, index: i, index2: j });
+    }
+  }
+  if (!sol || !sol.valid) return issues;
+
+  const found = new Map();
+  const test = (x, y, owners, from, to) => {
+    for (let k = 0; k < n; k++) {
+      if (owners.includes(k) || found.has(k)) continue;
+      if (Math.hypot(x - wheels[k].x, y - wheels[k].y) < clear[k]) {
+        found.set(k, { code: 'beltHitsWheel', index: k, from, to, x, y });
+      }
+    }
+  };
+  for (const seg of sol.segs) {
+    const steps = Math.max(2, Math.ceil(seg.len));
+    for (let q = 1; q < steps; q++) {
+      const u = q / steps;
+      test(seg.p1.x + (seg.p2.x - seg.p1.x) * u, seg.p1.y + (seg.p2.y - seg.p1.y) * u, [seg.from, seg.to], seg.from, seg.to);
+    }
+  }
+  sol.wheels.forEach((r, i) => {
+    if (!r || r.excluded || r.wrap <= 0) return;
+    const steps = Math.max(2, Math.ceil(r.r * r.wrap));
+    const dir = r.drawCCW ? 1 : -1;
+    for (let q = 0; q <= steps; q++) {
+      const a = r.startAng + dir * r.wrap * (q / steps);
+      test(wheels[i].x + r.r * Math.cos(a), wheels[i].y + r.r * Math.sin(a), [i], i, i);
+    }
+  });
+  found.forEach(v => issues.push(v));
+  return issues;
+}
+
+// 只算長度（固定繞行順序），給張緊軌跡大量取樣用。失敗回傳 NaN。
+export function beltLengthFixed(wheelsInOrder, beltType = 'single', spec = HTD5M) {
+  const r = solveMultiBelt(wheelsInOrder, beltType, spec);
+  return r.valid ? r.totalLen : NaN;
 }

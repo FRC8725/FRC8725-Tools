@@ -480,6 +480,44 @@
 .mb-order { font-size: 13px; font-weight: 600; }
 .mb-wheel.is-selected { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
+.mb-wheel { position: relative; }
+.mb-wheel.is-collapsed { gap: 0; padding-block: var(--space-2); }
+.mb-wheel-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mb-wheel-toggle .mb-wheel-name { flex: 0 0 auto; }
+.mb-wheel-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); font-size: 12px; }
+.mb-wheel-chev { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--duration-fast) ease; }
+.mb-wheel:not(.is-collapsed) .mb-wheel-chev { transform: rotate(180deg); }
+.mb-wheel:not(.is-collapsed) .mb-wheel-sum { visibility: hidden; }
+.mb-wheel-toggle:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: var(--radius-xs); }
+.mb-wheel-body[hidden], .mb-tension-fields[hidden] { display: none; }
+.mb-tension-fields { display: grid; gap: var(--space-3); }
+.mb-good { color: var(--color-success); font-weight: 600; }
+.mb-canvas-error {
+  position: absolute;
+  top: 72px;
+  left: var(--space-3);
+  right: var(--space-3);
+  z-index: 3;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mb-canvas-error[hidden] { display: none; }
+.multi-view.is-pane-collapsed .workbench { grid-template-columns: minmax(0, 1fr); }
+.multi-view.is-pane-collapsed .form-pane { display: none; }
+
 /* -------------------------------------------------------------
    5. 響應式（只用 1100 / 900 / 768 / 480）
    ------------------------------------------------------------- */
@@ -503,6 +541,9 @@
   .multi-view { flex: 0 0 auto; }
   .multi-view .workbench { display: flex; flex-direction: column; }
   .multi-view .canvas-pane { order: -1; border-bottom: 1px solid var(--color-border-soft); }
+  .mb-canvas-error { position: static; margin: var(--space-2) var(--space-3) 0; }
+  #mbPaneToggle { display: none; }
+  .mb-wheel-toggle { min-height: 44px; }
   .canvas-hud-row { left: var(--space-2); right: var(--space-2); top: var(--space-2); }
   .canvas-hud-bottom, .ratio-hud-bottom-right {
     position: static;

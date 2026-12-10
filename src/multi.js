@@ -1,7 +1,8 @@
 // 模式五：多輪皮帶系統（多個皮帶輪＋惰輪，可設內側／外側，支援雙面皮帶）
 // 介面層：表單、畫布、結果。幾何計算在 multi-core.js。
 import {
-  HTD5M, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius
+  HTD5M, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
+  checkInterference
 } from './multi-core.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
@@ -54,6 +55,11 @@ export function createMultiBelt({ t, toast }) {
 
   let state = load() || clone(PRESETS.basic);
   if (state.autoOrder === undefined) state.autoOrder = true;
+  if (!state.tension) state.tension = { idx: -1, teeth: 0, snap: true };
+  let expanded = -1;
+  let allOpen = false;
+  let locus = { key: '', lines: [] };
+  let locusTimer = 0;
   let sol = null;
   let selected = -1;
   let lastSize = '';
@@ -124,6 +130,15 @@ export function createMultiBelt({ t, toast }) {
     set('mbCardWheelsTitle', 'mbCardWheels');
     set('mbWheelsHint', 'mbWheelsHint');
     set('mbAutoOrderText', 'mbAutoOrder');
+    set('mbCardTensionTitle', 'mbCardTension');
+    set('mbTensionWheelLabel', 'mbTensionWheel');
+    set('mbTargetTeethLabel', 'mbTargetTeeth');
+    set('mbTensionSnapText', 'mbTensionSnap');
+    set('mbSnapNowText', 'mbSnapNow');
+    set('mbTensionHelp', 'mbTensionHelp');
+    renderTensionSelect();
+    syncAllToggle();
+    syncPaneToggle();
     set('mbCanvasHint', 'mbCanvasHint');
     document.getElementById('mbAutoOrder').checked = !!state.autoOrder;
     set('mbAddPulleyText', 'mbAddPulley');
@@ -156,11 +171,17 @@ export function createMultiBelt({ t, toast }) {
            <input type="number" inputmode="numeric" id="mbTeeth_${i}" data-i="${i}" data-f="teeth" min="10" max="200" step="1" value="${w.teeth}">`
         : `<label class="field-label" for="mbOd_${i}">${t('mbOd')}</label>
            <input type="number" inputmode="decimal" id="mbOd_${i}" data-i="${i}" data-f="od" min="3" max="300" step="0.5" value="${w.od}">`;
+      const open = allOpen || i === expanded;
+      const summary = `${isPulley ? w.teeth + 'T' : 'Ø' + w.od} · ${w.side === 'inside' ? t('mbSideInShort') : t('mbSideOutShort')} · (${w.x}, ${w.y})`;
       return `
-      <div class="mb-wheel${w.kind === 'idler' ? ' mb-wheel--idler' : ''}${i === selected ? ' is-selected' : ''}" data-i="${i}">
+      <div class="mb-wheel${w.kind === 'idler' ? ' mb-wheel--idler' : ''}${i === selected ? ' is-selected' : ''}${open ? '' : ' is-collapsed'}" data-i="${i}">
         <div class="mb-wheel-head">
-          <span class="mb-wheel-num" aria-hidden="true">${i + 1}</span>
-          <span class="mb-wheel-name">${t('mbWheel')} ${i + 1}</span>
+          <button type="button" class="mb-wheel-toggle" data-act="toggle" data-i="${i}" aria-expanded="${open}" aria-controls="mbWheelBody_${i}">
+            <span class="mb-wheel-num" aria-hidden="true">${i + 1}</span>
+            <span class="mb-wheel-name">${t('mbWheel')} ${i + 1}${i === state.tension.idx ? ' · ' + t('mbTensionTag') : ''}</span>
+            <span class="mb-wheel-sum num">${summary}</span>
+            <svg class="mb-wheel-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
           <span class="mb-wheel-tools">
             <button type="button" class="icon-button" data-act="up" ${state.autoOrder ? 'hidden' : ''} data-i="${i}" aria-label="${t('mbUp')}" title="${t('mbUp')}" ${i === 0 ? 'disabled' : ''}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
@@ -170,7 +191,7 @@ export function createMultiBelt({ t, toast }) {
               <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-close.svg#icon-close"></use></svg></button>
           </span>
         </div>
-        <div class="form-grid form-grid--2">
+        <div class="form-grid form-grid--2 mb-wheel-body" id="mbWheelBody_${i}" ${open ? '' : 'hidden'}>
           <div class="field">
             <label class="field-label" for="mbKind_${i}">${t('mbKind')}</label>
             <div class="select-wrap"><select id="mbKind_${i}" data-i="${i}" data-f="kind">
@@ -195,6 +216,7 @@ export function createMultiBelt({ t, toast }) {
         </div>
       </div>`;
     }).join('');
+    renderTensionSelect();
     document.getElementById('mbAddPulley').disabled = n >= MAX_WHEELS;
     document.getElementById('mbAddIdler').disabled = n >= MAX_WHEELS;
   }
@@ -239,9 +261,26 @@ export function createMultiBelt({ t, toast }) {
     if (!btn) return;
     const i = +btn.dataset.i;
     const ws = state.wheels;
-    if (btn.dataset.act === 'up' && i > 0) [ws[i - 1], ws[i]] = [ws[i], ws[i - 1]];
-    else if (btn.dataset.act === 'down' && i < ws.length - 1) [ws[i + 1], ws[i]] = [ws[i], ws[i + 1]];
-    else if (btn.dataset.act === 'remove' && ws.length > 2) { ws.splice(i, 1); selected = -1; }
+    if (btn.dataset.act === 'toggle') {
+      if (allOpen) { allOpen = false; expanded = i; } else expanded = expanded === i ? -1 : i;
+      select(i, false);
+      renderList();
+      syncAllToggle();
+      const b = listEl.querySelector(`button[data-act="toggle"][data-i="${i}"]`);
+      if (b) b.focus();
+      return;
+    }
+    const fixTension = () => {
+      if (state.tension.idx === i) state.tension.idx = -1;
+      else if (state.tension.idx > i) state.tension.idx--;
+    };
+    const swapT = (a, b) => {
+      if (state.tension.idx === a) state.tension.idx = b; else if (state.tension.idx === b) state.tension.idx = a;
+      renderTensionSelect();
+    };
+    if (btn.dataset.act === 'up' && i > 0) { [ws[i - 1], ws[i]] = [ws[i], ws[i - 1]]; swapT(i, i - 1); }
+    else if (btn.dataset.act === 'down' && i < ws.length - 1) { [ws[i + 1], ws[i]] = [ws[i], ws[i + 1]]; swapT(i, i + 1); }
+    else if (btn.dataset.act === 'remove' && ws.length > 2) { fixTension(); ws.splice(i, 1); selected = -1; expanded = -1; renderTensionSelect(); }
     else return;
     renderList();
     view.fitted = false;
@@ -291,6 +330,7 @@ export function createMultiBelt({ t, toast }) {
 
   function select(i, scroll) {
     selected = i;
+    if (scroll && !allOpen && expanded !== i) { expanded = i; renderList(); }
     listEl.querySelectorAll('.mb-wheel').forEach(el => el.classList.toggle('is-selected', +el.dataset.i === i));
     if (scroll && i >= 0) {
       const card = listEl.querySelector(`.mb-wheel[data-i="${i}"]`);
@@ -308,7 +348,10 @@ export function createMultiBelt({ t, toast }) {
     if (!p) return;
     state = clone(p);
     state.autoOrder = document.getElementById('mbAutoOrder').checked;
+    state.tension = { idx: -1, teeth: 0, snap: true };
     selected = -1;
+    expanded = -1;
+    renderTensionSelect();
     e.target.value = '';
     document.getElementById('mbBeltType').value = state.beltType;
     renderList();
@@ -318,18 +361,202 @@ export function createMultiBelt({ t, toast }) {
   document.getElementById('mbFit').addEventListener('click', () => { fitView(); draw(); });
 
   // ---------------------------------------------------------------
+  // 完美張緊軌跡：固定目標皮帶長度，找張緊輪可以放的所有位置
+  // ---------------------------------------------------------------
+  function tensionUsable() {
+    const k = state.tension.idx;
+    return k >= 0 && state.wheels[k] && sol && sol.valid && sol.order.includes(k) && state.tension.teeth > 0;
+  }
+  function targetLen() { return state.tension.teeth * HTD5M.pitch; }
+
+  // 固定目前的繞行順序，只移動張緊輪時的皮帶長度
+  function lengthWithTensionAt(x, y) {
+    const k = state.tension.idx;
+    const ws = sol.order.map(i => (i === k ? { ...state.wheels[i], x, y } : state.wheels[i]));
+    // 張緊輪不能和其他輪重疊
+    const me = { ...state.wheels[k], x, y };
+    const pr = physicalRadius(me);
+    for (let i = 0; i < state.wheels.length; i++) {
+      if (i === k) continue;
+      const o = state.wheels[i];
+      if (Math.hypot(o.x - x, o.y - y) < pr + physicalRadius(o)) return NaN;
+    }
+    // 只接受實際可行的位置：張緊輪要真的壓到皮帶，皮帶不能交叉或反折
+    const r = solveMultiBelt(ws, state.beltType, undefined, { ccw: state.autoOrder });
+    if (!r.valid || r.crossed) return NaN;
+    if (r.warnings.some(w => w.code === 'wrapSuspicious' || w.code === 'noContact')) return NaN;
+    return r.totalLen;
+  }
+
+  function renderTensionSelect() {
+    const sel = document.getElementById('mbTensionWheel');
+    if (!sel) return;
+    if (state.tension.idx >= state.wheels.length) state.tension.idx = -1;
+    sel.innerHTML = optionHtml('-1', t('mbTensionNone'), String(state.tension.idx)) + state.wheels.map((w, i) =>
+      optionHtml(String(i), `${t('mbWheel')} ${i + 1} · ${w.kind === 'pulley' ? w.teeth + 'T' : 'Ø' + w.od}`, String(state.tension.idx))).join('');
+    const tt = document.getElementById('mbTargetTeeth');
+    if (document.activeElement !== tt) tt.value = state.tension.teeth || '';
+    document.getElementById('mbTensionSnap').checked = !!state.tension.snap;
+    const on = state.tension.idx >= 0;
+    document.getElementById('mbTensionFields').hidden = !on;
+  }
+
+  function renderTensionStatus() {
+    const el = document.getElementById('mbTensionStatus');
+    if (!el) return;
+    const btn = document.getElementById('mbSnapNow');
+    if (state.tension.idx < 0) { el.textContent = ''; btn.disabled = true; return; }
+    if (!sol || !sol.valid) { el.textContent = ''; btn.disabled = true; return; }
+    if (!sol.order.includes(state.tension.idx)) {
+      el.textContent = t('mbTensionNoContact');
+      el.className = 'mb-note mb-bad';
+      btn.disabled = true;
+      return;
+    }
+    const T = targetLen(), L = sol.totalLen, d = L - T;
+    const ok = Math.abs(d) <= 0.05;
+    el.className = ok ? 'mb-note mb-good' : 'mb-note';
+    el.textContent = fmt(t(ok ? 'mbTensionOk' : 'mbTensionDiff'), { l: L.toFixed(2), t: T.toFixed(0), d: (d > 0 ? '+' : '') + d.toFixed(2) });
+    btn.disabled = false;
+  }
+
+  // 牛頓法：沿長度梯度把張緊輪推到 L = 目標
+  function projectToLocus(x, y) {
+    const T = targetLen();
+    const h = 0.05;
+    for (let it = 0; it < 40; it++) {
+      const L = lengthWithTensionAt(x, y);
+      if (!Number.isFinite(L)) return null;
+      const f = L - T;
+      if (Math.abs(f) < 0.002) return { x, y };
+      const gx = (lengthWithTensionAt(x + h, y) - lengthWithTensionAt(x - h, y)) / (2 * h);
+      const gy = (lengthWithTensionAt(x, y + h) - lengthWithTensionAt(x, y - h)) / (2 * h);
+      const g2 = gx * gx + gy * gy;
+      if (!Number.isFinite(g2) || g2 < 1e-9) return null;
+      let step = f / g2;
+      const maxStep = 20 / Math.sqrt(g2);
+      if (Math.abs(step) > maxStep) step = Math.sign(step) * maxStep;
+      x -= step * gx; y -= step * gy;
+    }
+    return Math.abs(lengthWithTensionAt(x, y) - T) < 0.05 ? { x, y } : null;
+  }
+
+  function scheduleLocus() {
+    clearTimeout(locusTimer);
+    if (!tensionUsable()) { locus = { key: '', lines: [] }; return; }
+    const k = state.tension.idx;
+    const key = JSON.stringify([state.wheels.map((w, i) => (i === k ? [w.kind, w.teeth, w.od, w.side] : w)), sol.order, state.tension.teeth, state.beltType]);
+    if (key === locus.key) return;
+    locusTimer = setTimeout(() => { computeLocus(key); draw(); }, 60);
+  }
+
+  // 在輪組外框（再往外 120 mm）取格點，用 marching squares 畫出 L = 目標 的等值線
+  function computeLocus(key) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    state.wheels.forEach(w => {
+      minX = Math.min(minX, w.x); maxX = Math.max(maxX, w.x);
+      minY = Math.min(minY, w.y); maxY = Math.max(maxY, w.y);
+    });
+    const pad = 120;
+    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    const NX = 170, NY = Math.max(40, Math.round(NX * (maxY - minY) / Math.max(1, maxX - minX)));
+    const dx = (maxX - minX) / NX, dy = (maxY - minY) / NY;
+    const T = targetLen();
+    const f = new Float64Array((NX + 1) * (NY + 1));
+    for (let j = 0; j <= NY; j++) {
+      for (let i = 0; i <= NX; i++) {
+        f[j * (NX + 1) + i] = lengthWithTensionAt(minX + i * dx, minY + j * dy) - T;
+      }
+    }
+    const lines = [];
+    const P = (i, j) => ({ x: minX + i * dx, y: minY + j * dy });
+    const lerp = (a, b, fa, fb) => { const u = fa / (fa - fb); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; };
+    for (let j = 0; j < NY; j++) {
+      for (let i = 0; i < NX; i++) {
+        const v = [f[j * (NX + 1) + i], f[j * (NX + 1) + i + 1], f[(j + 1) * (NX + 1) + i + 1], f[(j + 1) * (NX + 1) + i]];
+        if (v.some(x => !Number.isFinite(x))) continue;
+        const c = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
+        const pts = [];
+        for (let e = 0; e < 4; e++) {
+          const a = v[e], b = v[(e + 1) % 4];
+          if ((a < 0) !== (b < 0)) pts.push(lerp(c[e], c[(e + 1) % 4], a, b));
+        }
+        if (pts.length === 2) lines.push(pts);
+        else if (pts.length === 4) { lines.push([pts[0], pts[1]]); lines.push([pts[2], pts[3]]); }
+      }
+    }
+    locus = { key, lines };
+  }
+
+  function snapTensionNow() {
+    if (!tensionUsable()) return;
+    const k = state.tension.idx;
+    const w = state.wheels[k];
+    const p = projectToLocus(w.x, w.y);
+    if (!p) { toast(t('mbTensionFail')); return; }
+    w.x = +p.x.toFixed(2); w.y = +p.y.toFixed(2);
+    syncXYInputs(k);
+    update();
+    renderList();
+  }
+
+  document.getElementById('mbTensionWheel').addEventListener('change', e => {
+    state.tension.idx = +e.target.value;
+    if (state.tension.idx >= 0 && !state.tension.teeth && sol && sol.valid) state.tension.teeth = sol.teethUp;
+    renderTensionSelect();
+    renderList();
+    update();
+  });
+  document.getElementById('mbTargetTeeth').addEventListener('input', e => {
+    const v = Math.round(+e.target.value);
+    if (!Number.isFinite(v) || v < 20 || v > 2000) return;
+    state.tension.teeth = v;
+    update();
+  });
+  document.getElementById('mbTensionSnap').addEventListener('change', e => { state.tension.snap = e.target.checked; save(); });
+  document.getElementById('mbSnapNow').addEventListener('click', snapTensionNow);
+
+  // 全部展開／收起、左側面板收起
+  function syncAllToggle() {
+    const b = document.getElementById('mbToggleAll');
+    b.textContent = allOpen ? t('mbCollapseAll') : t('mbExpandAll');
+    b.setAttribute('aria-pressed', String(allOpen));
+  }
+  document.getElementById('mbToggleAll').addEventListener('click', () => {
+    allOpen = !allOpen;
+    if (!allOpen) expanded = selected;
+    renderList();
+    syncAllToggle();
+  });
+  function syncPaneToggle() {
+    const collapsed = root.classList.contains('is-pane-collapsed');
+    const b = document.getElementById('mbPaneToggle');
+    b.setAttribute('aria-expanded', String(!collapsed));
+    document.getElementById('mbPaneToggleText').textContent = collapsed ? t('mbShowPane') : t('mbHidePane');
+  }
+  document.getElementById('mbPaneToggle').addEventListener('click', () => {
+    root.classList.toggle('is-pane-collapsed');
+    syncPaneToggle();
+    view.fitted = false;
+    requestAnimationFrame(() => { fitView(); draw(); });
+  });
+
+  // ---------------------------------------------------------------
   // 計算與結果
   // ---------------------------------------------------------------
   function warningText(w) {
     const n = w.index + 1;
     switch (w.code) {
       case 'pulleyOnBack': return { level: 'danger', text: fmt(t('mbWarnPulleyOnBack'), { n }) };
-      case 'lowMesh': return { level: 'warning', text: fmt(t('mbWarnLowMesh'), { n, m: w.mesh }) };
+      case 'lowMesh': return { level: w.mesh < 3 ? 'danger' : 'warning', text: fmt(t(w.mesh < 3 ? 'mbErrLowMesh' : 'mbWarnLowMesh'), { n, m: w.mesh }) };
       case 'wrapSuspicious': return { level: 'danger', text: fmt(t('mbWarnWrap'), { n }) };
       case 'noContact': return { level: 'warning', text: fmt(t('mbWarnNoContact'), { n }) };
       case 'spanHitsWheel': return { level: 'danger', text: fmt(t('mbWarnSpan'), { n, f: w.from + 1, t: w.to + 1 }) };
       case 'pathCrossed': return { level: 'warning', text: t('mbWarnCrossed') };
       case 'notOnBelt': return { level: 'warning', text: fmt(t('mbWarnNotOnBelt'), { n }) };
+      case 'outsideNoContact': return { level: 'danger', text: fmt(t('mbErrOutsideNoContact'), { n }) };
+      case 'beltHitsWheel': return { level: 'danger', text: w.from === w.to ? fmt(t('mbErrHitArc'), { n, f: w.from + 1 }) : fmt(t('mbErrHit'), { n, f: w.from + 1, t: w.to + 1 }) };
+      case 'wheelsOverlap': return { level: 'danger', text: fmt(t('mbErrWheelsOverlap'), { a: w.a + 1, b: w.b + 1 }) };
       default: return { level: 'warning', text: w.code };
     }
   }
@@ -348,6 +575,10 @@ export function createMultiBelt({ t, toast }) {
       tableEl.innerHTML = '';
       badge.className = 'badge badge--danger';
       badge.textContent = '!';
+      const banner = document.getElementById('mbCanvasError');
+      banner.hidden = false;
+      banner.textContent = msg;
+      renderTensionStatus();
       return;
     }
     const L = sol.totalLen;
@@ -396,20 +627,28 @@ export function createMultiBelt({ t, toast }) {
 
     const seen = new Set();
     const items = sol.warnings.map(warningText).filter(x => (seen.has(x.text) ? false : seen.add(x.text)));
-    warnEl.innerHTML = items.length
-      ? items.map(x => `<div class="callout callout--${x.level} mb-warn">${x.text}</div>`).join('')
-      : `<div class="callout callout--success mb-warn">${t('mbAllGood')}</div>`;
     const hasDanger = items.some(x => x.level === 'danger');
     badge.className = items.length ? (hasDanger ? 'badge badge--danger' : 'badge badge--warning') : 'badge badge--success';
-    badge.textContent = items.length ? fmt(t('mbStatusWarn'), { n: items.length }) : t('mbStatusOk');
+    const nErr = items.filter(x => x.level === 'danger').length;
+    badge.textContent = !items.length ? t('mbStatusOk') : (nErr ? fmt(t('mbStatusErr'), { n: nErr }) : fmt(t('mbStatusWarn'), { n: items.length }));
+    // 錯誤排最前面
+    warnEl.innerHTML = items.length
+      ? items.slice().sort((a, b) => (a.level === 'danger' ? 0 : 1) - (b.level === 'danger' ? 0 : 1))
+        .map(x => `<div class="callout callout--${x.level} mb-warn">${x.level === 'danger' ? '<strong>' + t('mbErrorLabel') + '</strong>' : ''}${x.text}</div>`).join('')
+      : `<div class="callout callout--success mb-warn">${t('mbAllGood')}</div>`;
+    const banner = document.getElementById('mbCanvasError');
+    const firstErr = items.find(x => x.level === 'danger');
+    banner.hidden = !firstErr;
+    if (firstErr) banner.textContent = nErr > 1 ? `${firstErr.text}（${fmt(t('mbMoreErrors'), { n: nErr - 1 })}）` : firstErr.text;
+    renderTensionStatus();
   }
 
   // 依目前設定求解；自動排序時先決定繞行順序，再把結果對應回清單編號
   function solve() {
-    let order, excluded = [];
-    if (state.autoOrder) ({ order, excluded } = autoOrder(state.wheels, state.beltType));
+    let order, excluded = [], excludedOutside = [];
+    if (state.autoOrder) ({ order, excluded, excludedOutside } = autoOrder(state.wheels, state.beltType));
     else order = state.wheels.map((_, i) => i);
-    const raw = solveMultiBelt(order.map(i => state.wheels[i]), state.beltType);
+    const raw = solveMultiBelt(order.map(i => state.wheels[i]), state.beltType, undefined, { ccw: state.autoOrder });
     const map = k => order[k];
     raw.order = order;
     raw.excluded = excluded;
@@ -420,7 +659,7 @@ export function createMultiBelt({ t, toast }) {
       from: w.from === undefined ? undefined : map(w.from),
       to: w.to === undefined ? undefined : map(w.to)
     }));
-    excluded.forEach(i => raw.warnings.push({ code: 'notOnBelt', index: i }));
+    excluded.forEach(i => raw.warnings.push({ code: excludedOutside.includes(i) ? 'outsideNoContact' : 'notOnBelt', index: i }));
     if (raw.valid) {
       const ws = new Array(state.wheels.length);
       raw.wheels.forEach((r, k) => { ws[map(k)] = { ...r, index: map(k) }; });
@@ -430,12 +669,16 @@ export function createMultiBelt({ t, toast }) {
       raw.wheels = ws;
       raw.segs = raw.segs.map(g => ({ ...g, from: map(g.from), to: map(g.to) }));
     }
+    raw.warnings.push(...checkInterference(state.wheels, raw));
+    const hit = new Set(raw.warnings.filter(w => w.code === 'beltHitsWheel').map(w => w.index));
+    raw.warnings = raw.warnings.filter(w => !(w.code === 'notOnBelt' && hit.has(w.index)));
     return raw;
   }
 
   function update() {
     sol = solve();
     renderResults();
+    scheduleLocus();
     save();
     if (!view.fitted) fitView();
     draw();
@@ -529,6 +772,22 @@ export function createMultiBelt({ t, toast }) {
     ctx.moveTo(o.x, o.y - 8); ctx.lineTo(o.x, o.y + 8);
     ctx.stroke();
 
+    // 完美張緊軌跡
+    if (locus.lines.length && tensionUsable()) {
+      ctx.save();
+      ctx.strokeStyle = paint.primary;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (const [a, b] of locus.lines) {
+        const A = w2s(a.x, a.y), B = w2s(b.x, b.y);
+        ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 輪子
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
@@ -536,7 +795,7 @@ export function createMultiBelt({ t, toast }) {
       const isPulley = w.kind === 'pulley';
       const off = sol && sol.valid && sol.wheels[i] && sol.wheels[i].excluded;
       ctx.globalAlpha = off ? 0.45 : 1;
-      const bad = sol && sol.warnings.some(x => x.index === i && (x.code === 'pulleyOnBack' || x.code === 'wrapSuspicious' || x.code === 'spanHitsWheel'));
+      const bad = sol && sol.warnings.some(x => (x.index === i || x.index2 === i) && ['pulleyOnBack', 'wrapSuspicious', 'beltHitsWheel', 'wheelsOverlap', 'outsideNoContact'].includes(x.code) || (x.code === 'lowMesh' && x.index === i && x.mesh < 3));
       ctx.beginPath();
       ctx.arc(c.x, c.y, pr, 0, Math.PI * 2);
       ctx.fillStyle = isPulley ? paint.primarySurface : paint.surface2;
@@ -548,6 +807,18 @@ export function createMultiBelt({ t, toast }) {
         ctx.strokeStyle = paint.primary;
         ctx.stroke();
         ctx.restore();
+      }
+      if (i === state.tension.idx) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = paint.primary;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, pr + 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, pr, 0, Math.PI * 2);
       }
       ctx.lineWidth = i === selected ? 3 : 2;
       ctx.strokeStyle = bad ? paint.danger : (isPulley ? paint.primary : paint.muted);
@@ -581,6 +852,22 @@ export function createMultiBelt({ t, toast }) {
       ctx.globalAlpha = 1;
       ctx.lineWidth = 2;
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // 干涉位置標記（紅色 ×）
+    if (sol) {
+      ctx.save();
+      ctx.strokeStyle = paint.danger;
+      ctx.lineWidth = 3;
+      for (const w of sol.warnings) {
+        if (w.code !== 'beltHitsWheel') continue;
+        const c = w2s(w.x, w.y);
+        ctx.beginPath();
+        ctx.moveTo(c.x - 7, c.y - 7); ctx.lineTo(c.x + 7, c.y + 7);
+        ctx.moveTo(c.x + 7, c.y - 7); ctx.lineTo(c.x - 7, c.y + 7);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -644,6 +931,10 @@ export function createMultiBelt({ t, toast }) {
     const w = state.wheels[i];
     w.x = Math.round(x * 2) / 2;
     w.y = Math.round(y * 2) / 2;
+    if (i === state.tension.idx && state.tension.snap && tensionUsable()) {
+      const p = projectToLocus(x, y);
+      if (p) { w.x = +p.x.toFixed(2); w.y = +p.y.toFixed(2); }
+    }
     syncXYInputs(i);
     sol = solve();
     renderResults();
@@ -682,7 +973,7 @@ export function createMultiBelt({ t, toast }) {
     moveWheel(drag.i, wpt.x + drag.dx, wpt.y + drag.dy);
   });
   const endDrag = () => {
-    if (drag && !drag.pan && drag.moved) save();
+    if (drag && !drag.pan && drag.moved) { save(); scheduleLocus(); renderList(); }
     drag = null;
     draw();
   };

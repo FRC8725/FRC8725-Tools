@@ -602,7 +602,7 @@
         </section>
 
         <div class="workbench">
-          <aside class="form-pane">
+          <aside class="form-pane" id="mbFormPane">
             <div class="pane-group">
               <div class="card card--flush">
                 <div class="card-head"><h2 id="mbCardBeltTitle">1. 皮帶與範例</h2></div>
@@ -624,7 +624,7 @@
               <div class="card card--flush">
                 <div class="card-head">
                   <h2 id="mbCardWheelsTitle">2. 輪子清單（依皮帶繞行順序）</h2>
-                  <span class="tag" id="mbWheelsHint">可拖曳畫布上的輪子</span>
+                  <button type="button" class="button button--sm" id="mbToggleAll" aria-pressed="false">全部展開</button>
                 </div>
                 <div class="card-body">
                   <div id="mbWheelList" class="mb-wheel-list"></div>
@@ -636,7 +636,27 @@
               </div>
 
               <div class="card card--flush">
-                <div class="card-head"><h2 id="mbCardResultTitle">3. 各輪計算結果</h2></div>
+                <div class="card-head"><h2 id="mbCardTensionTitle">3. 完美張緊軌跡</h2></div>
+                <div class="card-body">
+                  <p class="mb-note" id="mbTensionHelp"></p>
+                  <div class="field">
+                    <label class="field-label" id="mbTensionWheelLabel" for="mbTensionWheel">張緊輪</label>
+                    <div class="select-wrap"><select id="mbTensionWheel"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                  </div>
+                  <div class="mb-tension-fields" id="mbTensionFields" hidden>
+                    <div class="field">
+                      <label class="field-label" id="mbTargetTeethLabel" for="mbTargetTeeth">目標皮帶齒數</label>
+                      <input type="number" inputmode="numeric" id="mbTargetTeeth" min="20" max="2000" step="1" />
+                    </div>
+                    <label class="checkbox"><input type="checkbox" id="mbTensionSnap" checked /> <span id="mbTensionSnapText">拖曳張緊輪時吸附到軌跡</span></label>
+                    <button type="button" class="button button--primary" id="mbSnapNow"><span id="mbSnapNowText">移到完美張緊位置</span></button>
+                    <p class="mb-note" id="mbTensionStatus" aria-live="polite"></p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card--flush">
+                <div class="card-head"><h2 id="mbCardResultTitle">4. 各輪計算結果</h2></div>
                 <div class="card-body">
                   <p class="mb-order num" id="mbOrderLine"></p>
                   <div id="mbWarnings" class="mb-warnings" aria-live="polite"></div>
@@ -665,9 +685,11 @@
             <div class="canvas-hud-row">
               <div class="canvas-hud-top">
                 <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
+                <button type="button" class="button button--sm" id="mbPaneToggle" aria-expanded="true" aria-controls="mbFormPane"><span id="mbPaneToggleText">收起設定</span></button>
                 <span class="hud-hint" id="mbCanvasHint">拖曳移動輪子 · 雙擊空白處新增惰輪 · 方向鍵微調</span>
               </div>
             </div>
+            <div class="mb-canvas-error callout callout--danger" id="mbCanvasError" role="alert" hidden></div>
             <canvas id="multiCanvas" class="multi-canvas" tabindex="0" role="img" aria-label="多輪皮帶系統畫布"></canvas>
             <div class="canvas-hud-bottom">
               <div class="legend-list">
