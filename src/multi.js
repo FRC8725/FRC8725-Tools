@@ -6,6 +6,7 @@ import {
 } from './multi-core.js';
 import { confirmDialog } from './ui/dialog.js';
 import { escapeHtml } from './ui/dom.js';
+import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './share.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
 const MAX_WHEELS = 10;
@@ -93,7 +94,11 @@ export function createMultiBelt({ t, toast }) {
   const tableEl = document.getElementById('mbResultTable');
   const warnEl = document.getElementById('mbWarnings');
 
-  let state = normalize(load() || clone(PRESETS.two));
+  const shared = takeSharedFromHash('belt');
+  const sharedOk = !!(shared && Array.isArray(shared.wheels) && shared.wheels.length >= 2 && shared.wheels.length <= MAX_WHEELS &&
+    shared.wheels.every(w => w && Number.isFinite(+w.x) && Number.isFinite(+w.y)));
+  let state = normalize(sharedOk ? shared : (load() || clone(PRESETS.two)));
+  let sharedPending = sharedOk;
   const hist = { stack: [], ptr: -1, timer: 0, restoring: false, typing: false };
   const typing = fn => { hist.typing = true; try { fn(); } finally { hist.typing = false; } };
   let expanded = -1;
@@ -198,6 +203,8 @@ export function createMultiBelt({ t, toast }) {
     set('mbCardMethodTitle', 'mbCardMethod');
     set('mbMethodBody', 'mbMethodBody');
     set('mbFitText', 'mbFit');
+    set('mbExportPngText', 'mbExportPng');
+    set('mbShareLinkText', 'mbShareLink');
     set('mbLegPulley', 'mbLegendPulley');
     set('mbLegIdler', 'mbLegendIdler');
     set('mbLegBelt', 'mbLegendBelt');
@@ -442,6 +449,60 @@ export function createMultiBelt({ t, toast }) {
     update();
   });
   document.getElementById('mbFit').addEventListener('click', () => { fitView(); draw(); });
+
+  // 分享：網址與圖片
+  function sharePayload() {
+    const st = clone(state);
+    st.wheels = st.wheels.map(w => {
+      const o = { kind: w.kind, side: w.side, x: +(+w.x).toFixed(3), y: +(+w.y).toFixed(3) };
+      if (w.kind === 'pulley') o.teeth = w.teeth; else o.od = w.od;
+      if (w.locked) o.locked = true;
+      return o;
+    });
+    return st;
+  }
+  document.getElementById('mbShareLink').addEventListener('click', async () => {
+    const url = shareUrl('belt', sharePayload());
+    toast(t(await copyText(url) ? 'mbShareCopied' : 'mbShareFailed'));
+  });
+  document.getElementById('mbExportPng').addEventListener('click', async () => {
+    if (!sol || !sol.valid) { toast(t('mbExportInvalid')); return; }
+    const saved = { ...view };
+    const savedSel = selected;
+    selected = -1;
+    fitView();
+    drawNow();
+    const TU = t('mbTeethUnit');
+    const lines = [];
+    if (T().mode === 'teeth') {
+      const [ia, ib] = centerPair();
+      const A = state.wheels[ia], B = state.wheels[ib];
+      lines.push(`${t('mbStatTarget')} ${T().teeth} ${TU} · ${fmtLen(sol.totalLen)}` + (A && B && ia !== ib ? ` · C-C ${t('mbWheel')} ${ia + 1}↔${ib + 1} ${fmtLen(Math.hypot(B.x - A.x, B.y - A.y))}` : ''));
+    } else {
+      lines.push(`${t('mbStatCenter')} ${fmtLen(T().center)} · ${t('mbStatBeltOut')} ${sol.teethDown} / ${sol.teethUp} ${TU}`);
+    }
+    lines.push(`${t('mbStatLen')} ${fmtLen(sol.totalLen)} (${sol.teethExact.toFixed(2)} ${TU}) · ${state.beltType === 'double' ? t('mbBeltDouble') : t('mbBeltSingle')}`);
+    const rows = state.wheels.map((w, i) => {
+      const r = sol.wheels[i];
+      return [
+        `${i + 1}${w.locked ? ' (' + t('mbLockedShort') + ')' : ''}`,
+        w.kind === 'pulley' ? `${t('mbLegendPulley')} ${w.teeth}T` : `${t('mbLegendIdler')} Ø${w.od}`,
+        w.side === 'inside' ? t('mbSideInShort') : t('mbSideOutShort'),
+        `${toU(w.x)}, ${toU(w.y)} ${state.unit}`,
+        r && !r.excluded && r.mesh !== null && r.contact === 'teeth' ? `${r.mesh} ${TU}` : '—'
+      ];
+    });
+    await exportAnnotatedPng({
+      canvas,
+      title: t('mbExportTitle'),
+      lines,
+      table: { head: ['#', t('mbKind'), t('mbColSide'), 'X, Y', t('mbStatMesh')], rows },
+      filename: `frc8725-belt-${new Date().toISOString().slice(0, 10)}.png`
+    });
+    Object.assign(view, saved);
+    selected = savedSel;
+    drawNow();
+  });
 
   // ---------------------------------------------------------------
   // 我的配置（存在瀏覽器 localStorage，可匯出／匯入 JSON）
@@ -1636,6 +1697,18 @@ export function createMultiBelt({ t, toast }) {
       view.fitted = false;
       update();
       recordNow();
+      if (sharedPending) { sharedPending = false; save(); toast(t('mbShareLoaded')); }
+    },
+    tryLoadShared() {
+      const d = takeSharedFromHash('belt');
+      if (!(d && Array.isArray(d.wheels) && d.wheels.length >= 2 && d.wheels.length <= MAX_WHEELS)) return false;
+      state = normalize(d);
+      currentSaveId = '';
+      selected = -1; expanded = -1;
+      if (active) { renderStatic(); renderList(); view.fitted = false; update(); }
+      save();
+      toast(t('mbShareLoaded'));
+      return true;
     },
     deactivate() {
       active = false;

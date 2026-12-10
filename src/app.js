@@ -2,6 +2,7 @@ import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { createMultiBelt } from './multi.js';
+import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './share.js';
 
 (function() {
   const PITCH = 5.0;                     // HTD-5M 齒距 5mm
@@ -718,6 +719,8 @@ import { createMultiBelt } from './multi.js';
     document.getElementById('btnRedo').title = t('redoTip');
     document.getElementById('btnResetView').textContent = t('resetView');
     document.getElementById('btnPreset').textContent = t('loadPreset');
+    document.getElementById('btnRatioPng').textContent = t('mbExportPng');
+    document.getElementById('btnRatioShare').textContent = t('mbShareLink');
 
     document.getElementById('legPulley').textContent = t('legPulley');
     document.getElementById('legIdler').textContent = t('legIdler');
@@ -833,6 +836,8 @@ import { createMultiBelt } from './multi.js';
     document.getElementById('hudCadDivider').style.display = isMode4 ? 'none' : 'inline-block';
     document.getElementById('btnResetView').style.display = isMode4 ? 'none' : 'inline-flex';
     document.getElementById('btnPreset').style.display = isMode4 ? 'none' : 'inline-flex';
+    document.getElementById('btnRatioPng').style.display = state.mode === 3 ? 'inline-flex' : 'none';
+    document.getElementById('btnRatioShare').style.display = state.mode === 3 ? 'inline-flex' : 'none';
     document.getElementById('camHudQuickBar').style.display = isMode4 ? 'flex' : 'none';
 
     const specBadge = document.getElementById('topbarSpecBadge');
@@ -3121,12 +3126,68 @@ import { createMultiBelt } from './multi.js';
   });
 
   // 舊網址 #/tension、#/length、#/multi 都導到皮帶計算
+  // 齒輪比頁：分享連結與匯出圖片
+  function loadRatioShared(live) {
+    const d = takeSharedFromHash('ratio');
+    if (!d || !Array.isArray(d.gearNodes) || !d.gearNodes.length || d.gearNodes.length > 40) return false;
+    const nodes = d.gearNodes.map((n, i) => ({
+      id: Number.isFinite(+n.id) ? +n.id : i + 1,
+      name: String(n.name || '').slice(0, 28),
+      teeth: Math.max(6, Math.min(400, Math.round(+n.teeth) || 18)),
+      type: n.type === 'pulley' ? 'pulley' : 'gear',
+      role: ['input', 'output'].includes(n.role) ? n.role : 'none',
+      x: +n.x || 0, y: +n.y || 0, phase: +n.phase || 0
+    }));
+    const links = (Array.isArray(d.gearLinks) ? d.gearLinks : [])
+      .filter(l => Number.isInteger(l.a) && Number.isInteger(l.b) && l.a >= 0 && l.b >= 0 && l.a < nodes.length && l.b < nodes.length && l.a !== l.b)
+      .map(l => ({ a: l.a, b: l.b, kind: l.kind === 'belt' ? 'belt' : 'mesh' }));
+    state.gearNodes = nodes;
+    state.gearLinks = links;
+    if (live) {
+      renderGearItemCards();
+      resetView();
+      updateAll();
+      recordHistory();
+      showToast(t('ratioShareLoaded'));
+    }
+    return true;
+  }
+  document.getElementById('btnRatioShare').addEventListener('click', async () => {
+    const payload = {
+      gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2) })),
+      gearLinks: state.gearLinks.map(l => ({ a: l.a, b: l.b, kind: l.kind }))
+    };
+    showToast(t(await copyText(shareUrl('ratio', payload)) ? 'mbShareCopied' : 'mbShareFailed'));
+  });
+  document.getElementById('btnRatioPng').addEventListener('click', async () => {
+    drawNow();
+    const main = document.getElementById('ratioMainValue').textContent.trim();
+    const sub = document.getElementById('ratioSubDetail').innerText.replace(/\s*\n+\s*/g, ' · ').trim();
+    const dir = document.getElementById('ratioDirBadge').textContent.trim();
+    const roleTxt = r => (r === 'input' ? t('roleInputTag') : (r === 'output' ? t('roleOutputTag') : t('roleNoneTag')));
+    const rows = state.gearNodes.map((n, i) => [
+      `${i + 1}${n.name ? ' ' + n.name : ''}`,
+      `${n.type === 'pulley' ? t('mbLegendPulley') : t('ratioGearShort')} ${n.teeth}T`,
+      roleTxt(n.role),
+      `${(+n.x).toFixed(1)}, ${(+n.y).toFixed(1)} mm`
+    ]);
+    await exportAnnotatedPng({
+      canvas: document.getElementById('cadCanvas'),
+      title: t('ratioExportTitle'),
+      lines: [`${main} · ${dir}`, sub],
+      table: { head: ['#', t('mbKind'), t('gearRoleLabel'), 'X, Y'], rows },
+      filename: `frc8725-gear-ratio-${new Date().toISOString().slice(0, 10)}.png`
+    });
+  });
+
   function modeFromHash() {
-    if (location.hash === '#/ratio') return 3;
+    if (location.hash === '#/ratio' || location.hash.startsWith('#/ratio?')) return 3;
     if (location.hash === '#/counter') return 4;
     return 5;
   }
   window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#/belt?s=')) multi.tryLoadShared();
+    if (location.hash.startsWith('#/ratio?s=')) loadRatioShared(true);
     const m = modeFromHash();
     if (m !== state.mode) setMode(m, m === 5 && location.hash !== '#/belt');
   });
@@ -4343,6 +4404,7 @@ import { createMultiBelt } from './multi.js';
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
   state.mode = modeFromHash();
+  const ratioSharedLoaded = loadRatioShared(false);
 
   applyLanguageStaticText();
   syncInputsFromState();
@@ -4356,4 +4418,5 @@ import { createMultiBelt } from './multi.js';
   resetView();
   updateAll();
   recordHistory();
+  if (ratioSharedLoaded) showToast(t('ratioShareLoaded'));
 })();
