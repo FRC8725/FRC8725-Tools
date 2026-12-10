@@ -5,7 +5,10 @@ import { createMultiBelt } from './multi.js';
 
 (function() {
   const PITCH = 5.0;                     // HTD-5M 齒距 5mm
-  const BELT_THICK = 3.5;                // HTD-5M 皮帶厚度 3.5mm
+  const BELT_THICK = 3.8;                // HTD-5M 皮帶總厚 H（MISUMI H5M：3.8mm）
+  const TOOTH_H = 2.06;                  // 齒高 ht（MISUMI H5M）
+  const PLD = 0.5715;                    // 節線差 a（MISUMI H5M）
+  const BACK_TO_PITCH = BELT_THICK - TOOTH_H - PLD; // 皮帶背面到節線 ≈ 1.17mm
   const MM_PER_IN = 25.4;                // 1 inch = 25.4 mm
   // 畫布配色：一律從 tokens.css 的 CSS 變數讀取（含主題切換），程式內不寫色碼。
   const paint = { _raw: {} };
@@ -528,7 +531,9 @@ import { createMultiBelt } from './multi.js';
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
       const physicalR = it.od / 2;
-      const effInnerR = it.wrap === 'outside' ? (physicalR + BELT_THICK) : physicalR;
+      // 惰輪在節線上的半徑（Autodesk Inventor 公式）：
+      // 壓背面（外壓）Dp = D + 2(H − a − ht)；撐齒面（內撐）Dp = D + 2(a + ht)
+      const effInnerR = it.wrap === 'outside' ? (physicalR + BACK_TO_PITCH) : (physicalR + TOOTH_H + PLD);
 
       const node = {
         role: 'idler', idx: i, od: it.od, x: it.x, y: it.y,
@@ -2913,7 +2918,8 @@ import { createMultiBelt } from './multi.js';
     });
 
     if (sol.valid) {
-      const thickPx = BELT_THICK * view.scale;
+      // 第一條虛線是節線，第二條是皮帶背面
+      const thickPx = BACK_TO_PITCH * view.scale;
       [0, thickPx].forEach((off, layer) => {
         ctx.save();
         ctx.setLineDash([8, 5]); ctx.lineWidth = layer === 0 ? 1.8 : 1.4;
