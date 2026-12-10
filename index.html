@@ -41,6 +41,10 @@
       <div class="nav-panel" id="nav-panel">
         <p class="nav-section" id="navSectionModeLabel">計算模式 (Mode)</p>
         <div class="nav-group" id="nav-group">
+          <a class="nav-link" href="#/home" id="btnModeHome">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-home.svg#icon-home"></use></svg>
+            <span id="navHomeText">首頁</span>
+          </a>
           <a class="nav-link is-active" href="#/belt" id="btnMode5" aria-current="page">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-layers.svg#icon-layers"></use></svg>
             <span id="navMode5Text">皮帶計算</span>
@@ -797,6 +801,7 @@
       </div>
 
       <!-- ================= 機構計算（齒輪中心距、機構速度、重心翻倒、彈簧平衡） ================= -->
+      <div class="home-view" id="homeView" hidden></div>
       <div class="calc-view" id="calcView" hidden></div>
     </main>
   </div>

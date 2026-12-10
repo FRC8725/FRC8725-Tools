@@ -244,6 +244,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
   // 計算與輸出
   // ---------------------------------------------------------------
   function tiles(list) {
+    document.getElementById('calcTiles').classList.toggle('summary-strip--3', list.length === 3);
     document.getElementById('calcTiles').innerHTML = list.map((x, i) => `
       <div class="stat stat-tile${i === 0 ? ' stat-tile--highlight' : ''}">
         <div class="stat-head"><span class="stat-label">${escapeHtml(x.label)}</span>${x.tag ? `<span class="${x.tagClass || 'tag'}">${escapeHtml(x.tag)}</span>` : ''}</div>
@@ -402,36 +403,36 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     const lim = tipLimits(c.h, c.x, v.wheelbase, v.track);
     const dt = drivetrain({ motor: v.motor, motors: Math.max(1, v.motors), ratio: Math.max(0.1, v.ratio), wheelD: v.wheelD, volts: v.volts, limit: v.limit, mu: v.mu, eff: v.eff, speedLoss: v.speedLoss, mass: Math.max(c.M, 1) });
     const aTip = Math.min(lim.brake, lim.accel);
-    const worstDrive = Math.max(dt.aReverse, dt.aStart);
+    const aSafe = aTip * 0.9;
+    // 主要情境：搖桿推到底到最高速後放開 → 指令 0 V。煞車模式下反電動勢產生煞車電流；滑行模式只剩滾動阻力
+    const aRelease = dt.aBrake;
+    const worstDrive = Math.max(aRelease, dt.aStart);
     const safe = worstDrive < aTip;
+    const vs = dt.voltsFor(aSafe);
     tiles([
       { label: t('c_tip_aTip'), tag: safe ? 'OK' : '!', tagClass: safe ? 'badge badge--success' : 'badge badge--danger', value: `${f(aTip, 2)} m/s²`, note: `${f(aTip / G, 2)} g · ${t('c_tip_side')} ${f(lim.side, 1)}` },
       { label: t('c_tip_com'), value: `${f(c.h, 0)} mm`, note: `${f(c.M, 1)} kg · x ${f(c.x, 0)} mm` },
-      (() => {
-        const vs = dt.voltsFor(aTip * 0.9);
-        const rev = Math.min(v.volts, vs.reverse), st = Math.min(v.volts, vs.start);
-        const value = vs.reverse <= 0 ? t('c_tip_vNone') : (vs.reverse >= v.volts ? fmt(t('c_tip_vAll'), { v: f(v.volts, 1) }) : `≤ ${f(rev, 1)} V`);
-        return { label: t('c_tip_vSafe'), tag: 'V', value, note: fmt(t('c_tip_vNote'), { s: f(st, 1), r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) };
-      })()
+      { label: t('c_tip_release'), tag: aRelease < aTip ? 'OK' : '!', tagClass: aRelease < aTip ? 'badge badge--success' : 'badge badge--danger', value: `${f(aRelease, 2)} m/s²`, note: fmt(t('c_tip_releaseNote'), { v: f(dt.vTop, 2), r: f(dt.aReverse, 1) }) },
+      { label: t('c_tip_vRamp'), tag: 'V', value: aRelease < aTip ? t('c_tip_vRampNone') : `${f(vs.rampVps, 1)} V/s`, note: aRelease < aTip ? fmt(t('c_tip_vRampOkNote'), { s: f(Math.min(vs.start, v.volts), 1) }) : fmt(t('c_tip_vRampNote'), { p: f(vs.rampSec, 2), s: f(Math.min(vs.start, v.volts), 1) }) }
     ]);
     const w = [];
     if (dt.muG < aTip) w.push({ level: 'ok', text: fmt(t('c_tip_slipFirst'), { mu: f(dt.muG, 2), a: f(aTip, 2) }) });
-    if (!safe) {
-      const Isafe = dt.limitFor(aTip * 0.9);
-      w.push({ level: 'danger', text: fmt(t('c_tip_unsafe'), { r: f(dt.aReverse, 2), a: f(aTip, 2) }) });
-      w.push({ level: 'warning', text: fmt(t('c_tip_fixLimit'), { i: f(Isafe, 0) }) });
-      w.push({ level: 'warning', text: fmt(t('c_tip_fixSlew'), { s: f((aTip * 0.9) / Math.max(dt.vTop, 0.1), 2), a: f(aTip * 0.9, 2) }) });
-      {
-        const vs = dt.voltsFor(aTip * 0.9);
-        w.push({ level: 'warning', text: vs.reverse > 0
-          ? fmt(t('c_tip_fixVolt'), { v: f(Math.min(vs.reverse, v.volts), 1), s: f(Math.min(vs.start, v.volts), 1) })
-          : fmt(t('c_tip_fixVoltNone'), { s: f(Math.min(vs.start, v.volts), 1) }) });
-        w.push({ level: 'warning', text: fmt(t('c_tip_fixRamp'), { r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) });
-      }
+    if (aRelease >= aTip) {
+      w.push({ level: 'danger', text: fmt(t('c_tip_releaseUnsafe'), { b: f(aRelease, 2), a: f(aTip, 2) }) });
+      w.push({ level: 'warning', text: fmt(t('c_tip_fixRamp'), { r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) });
+      w.push({ level: 'warning', text: fmt(t('c_tip_fixLimit'), { i: f(dt.limitFor(aSafe), 0) }) });
+      w.push({ level: 'warning', text: fmt(t('c_tip_fixSlew'), { s: f(aSafe / Math.max(dt.vTop, 0.1), 2), a: f(aSafe, 2) }) });
+      w.push({ level: 'warning', text: t('c_tip_fixCoast') });
     } else {
-      w.push({ level: 'ok', text: fmt(t('c_tip_safe'), { r: f(worstDrive, 2), a: f(aTip, 2) }) });
+      w.push({ level: 'ok', text: fmt(t('c_tip_releaseSafe'), { b: f(aRelease, 2), a: f(aTip, 2) }) });
     }
-    if (dt.aBrake > aTip) w.push({ level: 'warning', text: fmt(t('c_tip_brakeMode'), { b: f(dt.aBrake, 2) }) });
+    if (dt.aStart >= aTip) w.push({ level: 'warning', text: fmt(t('c_tip_startUnsafe'), { s: f(dt.aStart, 2), a: f(aTip, 2), v: f(Math.min(vs.start, v.volts), 1) }) });
+    // 次要：全速反打
+    if (dt.aReverse >= aTip) {
+      w.push({ level: 'warning', text: vs.reverse > 0
+        ? fmt(t('c_tip_reverseNote'), { r: f(dt.aReverse, 2), v: f(Math.min(vs.reverse, v.volts), 1) })
+        : fmt(t('c_tip_reverseNoteNone'), { r: f(dt.aReverse, 2) }) });
+    }
     warns(w);
     // 馬達 × 齒比 × 電壓 比較表
     const rows = [];
@@ -441,11 +442,11 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       ratios.forEach(g => {
         [v.volts].forEach(volts => {
           const d = drivetrain({ motor: m.id, motors: Math.max(1, v.motors), ratio: g, wheelD: v.wheelD, volts, limit: v.limit, mu: v.mu, eff: v.eff, speedLoss: v.speedLoss, mass: Math.max(c.M, 1) });
-          const ok = Math.max(d.aReverse, d.aStart) < aTip;
+          const ok = Math.max(d.aBrake, d.aStart) < aTip;
           if (m.id === v.motor && g === v.ratio) hi = rows.length;
           const dv = d.voltsFor(aTip * 0.9);
-          const vcell = dv.reverse <= 0 ? t('c_tip_vNoneShort') : (dv.reverse >= volts ? `${f(volts, 1)} V` : `≤ ${f(dv.reverse, 1)} V`);
-          rows.push([m.name, `${f(g, 2)} : 1`, `${f(d.vTop, 2)} m/s`, `${f(d.aReverse, 2)}`, vcell, ok ? t('c_tip_ok') : fmt(t('c_tip_needLimit'), { i: f(d.limitFor(aTip * 0.9), 0) })]);
+          const vcell = d.aBrake < aTip ? '—' : `${f(dv.rampVps, 1)} V/s`;
+          rows.push([m.name, `${f(g, 2)} : 1`, `${f(d.vTop, 2)} m/s`, `${f(d.aBrake, 2)}`, vcell, ok ? t('c_tip_ok') : fmt(t('c_tip_needLimit'), { i: f(d.limitFor(aTip * 0.9), 0) })]);
         });
       });
     });
@@ -463,7 +464,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       chart: {
         title: t('c_tip_chart'), xLabel: t('c_tip_extAxis'), yLabel: 'm/s²',
         series: [{ pts, color: 'primary' }],
-        hlines: [{ y: dt.aReverse, label: t('c_tip_driveLine'), color: 'danger' }, { y: dt.muG, label: 'μg', color: 'muted' }],
+        hlines: [{ y: dt.aBrake, label: t('c_tip_driveLine'), color: 'danger' }, { y: dt.muG, label: 'μg', color: 'muted' }],
         marks: [{ x: v.ext, label: `${f(v.ext, 0)} mm` }]
       }
     };

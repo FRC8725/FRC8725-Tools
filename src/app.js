@@ -6,6 +6,7 @@ import { createCalcs } from './calcs.js';
 import { encodeCode, decodeCode, takeShareCodeFromHash, copyText, exportAnnotatedPng } from './share.js';
 import { openDialog } from './ui/dialog.js';
 import { showCodeDialog } from './code-dialog.js';
+import { createHome } from './home.js';
 import { escapeHtml } from './ui/dom.js';
 
 (function() {
@@ -700,7 +701,7 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('navMode4SubText').textContent = t('navMode4Sub');
     document.getElementById('btnCopyAllText').textContent = t('copyReport');
     document.getElementById('btnPasteCodeText').textContent = t('topPasteCode');
-    [['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
+    [['navHomeText', 'navHome'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
       .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
     document.querySelectorAll('[data-nav-beta]').forEach(el => { el.textContent = t('navBeta'); });
 
@@ -855,6 +856,7 @@ import { escapeHtml } from './ui/dom.js';
 
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
+      specBadge.style.display = state.mode === 0 ? 'none' : '';
       specBadge.textContent = isMode4 ? t('badgeExperimental')
         : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : 'HTD-5M (Pitch 5mm)'));
       specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
@@ -875,6 +877,8 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('topbarModeDesc').textContent = chainNow ? t('descChain') : t('descMode' + state.mode);
     if (chainNow) {
       document.getElementById('topbarModeTitle').textContent = t('topbarChain');
+    } else if (state.mode === 0) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarMode0');
     } else if (CALC_MODES[state.mode]) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode' + state.mode);
     } else if (isMode5) {
@@ -2361,7 +2365,7 @@ import { escapeHtml } from './ui/dom.js';
     const stBadge = document.getElementById('stBadge');
     const stDetail = document.getElementById('stDetail');
 
-    if (state.mode === 5 || CALC_MODES[state.mode]) return;
+    if (state.mode === 0 || state.mode === 5 || CALC_MODES[state.mode]) return;
     if (state.mode === 4) {
       draw();
       return;
@@ -2865,7 +2869,7 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function drawNow() {
-    if (state.mode === 5 || CALC_MODES[state.mode]) return;
+    if (state.mode === 0 || state.mode === 5 || CALC_MODES[state.mode]) return;
     const rect = syncCanvasAspect();
     ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -3080,7 +3084,7 @@ import { escapeHtml } from './ui/dom.js';
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
-      if (CALC_MODES[state.mode]) return;
+      if (CALC_MODES[state.mode] || state.mode === 0) return;
       if (state.mode === 5) {
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -3103,7 +3107,9 @@ import { escapeHtml } from './ui/dom.js';
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
     state.mode = m;
-    document.getElementById('btnShareCode').hidden = m === 4;
+    document.getElementById('btnShareCode').hidden = m === 4 || m === 0;
+    document.getElementById('btnCopyAll').hidden = m === 0;
+    setNavActive('btnModeHome', m === 0);
     setNavActive('btnModeChain', m === 5 && multiFamily === 'chain');
     [6, 7, 8, 9].forEach(k => setNavActive('btnMode' + k, m === k));
     setNavActive('btnMode1', m === 1);
@@ -3114,8 +3120,9 @@ import { escapeHtml } from './ui/dom.js';
 
     const isMulti = m === 5;
     const isCalc = !!CALC_MODES[m];
-    document.getElementById('mainWorkbench').hidden = isMulti || isCalc;
-    if (isMulti || isCalc) document.getElementById('beltSummaryStrip').style.display = 'none';
+    const isHome = m === 0;
+    document.getElementById('mainWorkbench').hidden = isMulti || isCalc || isHome;
+    if (isMulti || isCalc || isHome) document.getElementById('beltSummaryStrip').style.display = 'none';
 
     syncModeAndZeroIdlerUI();
 
@@ -3126,9 +3133,16 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (updateHash) {
-      const h = ({ 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
+      const h = ({ 0: '#/home', 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
       history.replaceState(null, '', h);
     }
+    if (isHome) {
+      multi.deactivate();
+      calcs.deactivate();
+      home.activate();
+      return;
+    }
+    home.deactivate();
     if (isMulti) {
       calcs.deactivate();
       multi.setFamily(multiFamily);
@@ -3158,6 +3172,7 @@ import { escapeHtml } from './ui/dom.js';
     updateCameraSidebarDOM();
     multi.relabel();
     calcs.refresh();
+    home.refresh();
     updateAll();
   });
 
@@ -3273,6 +3288,8 @@ import { escapeHtml } from './ui/dom.js';
   });
 
   function modeFromHash() {
+    const hh = location.hash;
+    if (hh === '' || hh === '#' || hh === '#/' || hh === '#/home') return 0;
     if (location.hash === '#/ratio' || location.hash.startsWith('#/ratio?')) return 3;
     if (location.hash === '#/counter') return 4;
     if (location.hash === '#/chain') return 11;
@@ -3282,6 +3299,8 @@ import { escapeHtml } from './ui/dom.js';
   window.addEventListener('hashchange', () => {
     const sh = takeShareCodeFromHash();
     if (sh) { loadShareCode(sh.code); return; }
+    // 頁內錨點（例如「跳到主要內容」）不是路由，不切換頁面
+    if (location.hash && !location.hash.startsWith('#/')) return;
     const m = modeFromHash();
     const curM = state.mode === 5 && multiFamily === 'chain' ? 11 : state.mode;
     if (m !== curM) setMode(m, m === 5 && location.hash !== '#/belt');
@@ -3291,6 +3310,13 @@ import { escapeHtml } from './ui/dom.js';
   document.getElementById('btnMode2').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(2, true, true); });
   document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); });
   document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); });
+  document.getElementById('btnModeHome').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(0, true, false); });
+  document.getElementById('homeView').addEventListener('click', e => {
+    const a = e.target.closest('[data-home-go]');
+    if (!a) return;
+    e.preventDefault();
+    location.hash = a.dataset.homeGo;
+  });
   document.getElementById('btnMode5').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(5, true, false); });
   document.getElementById('btnModeChain').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(11, true, false); });
   [6, 7, 8, 9].forEach(k => document.getElementById('btnMode' + k).addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(k, true, false); }));
@@ -4520,6 +4546,7 @@ import { escapeHtml } from './ui/dom.js';
     t, toast, pasteCode: () => openPasteCodeDialog(),
     getRatio: () => { const g = solveGearRatioSystem(); return g && g.valid ? g.reductionRatio : null; }
   });
+  const home = createHome({ t });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
