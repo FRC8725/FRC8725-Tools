@@ -42,9 +42,11 @@ export function pulleyOuterRadius(teeth, spec = HTD5M) {
   return pulleyPitchRadius(teeth, spec) - spec.pld;
 }
 
-// 節線外側到輪子表面的距離（干涉檢查用）
+// 節線到皮帶（鏈條）外緣的最大距離（干涉檢查用）：皮帶齒面那側是齒高＋節線差（HTD-5M 2.63 mm），
+// 背面是 1.17 mm；不分辨輪子在哪一側，一律取較大的一側，寧可多報也不要漏掉齒面碰撞。
 function backClearance(spec) {
-  return spec.kind === 'chain' ? spec.plateH / 2 : spec.totalH - spec.toothH - spec.pld;
+  if (spec.kind === 'chain') return spec.plateH / 2;
+  return Math.max(spec.toothH + spec.pld, spec.totalH - spec.toothH - spec.pld);
 }
 
 // 輪子在節線上的有效半徑
@@ -205,6 +207,11 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M, opts =
   if (!Array.isArray(wheels) || wheels.length < 2) {
     return { valid: false, error: 'tooFew', warnings };
   }
+  // 拒絕非有限數值（壞資料不能算出 valid:true、長度 NaN）
+  if (!wheels.every(w => w && Number.isFinite(+w.x) && Number.isFinite(+w.y) &&
+      (w.kind === 'pulley' ? Number.isFinite(+w.teeth) && w.teeth > 0 : Number.isFinite(+w.od) && w.od > 0))) {
+    return { valid: false, error: 'badInput', warnings };
+  }
 
   // 以「內側輪」的中心多邊形判斷繞行方向；使用者順序若為順時針，內部反轉成逆時針計算。
   const insidePts = wheels.filter(w => w.side === 'inside');
@@ -276,7 +283,7 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M, opts =
     }
     if (wrap > 1.75 * Math.PI) {
       warnings.push({ code: 'wrapSuspicious', index: node.index });
-    } else if (wrap < 1e-3) {
+    } else if (wrap < 1e-3 && w.kind !== 'pulley') {
       warnings.push({ code: 'noContact', index: node.index });
     } else if (w.kind === 'pulley' && mesh < spec.minMesh) {
       warnings.push({ code: 'lowMesh', index: node.index, mesh });

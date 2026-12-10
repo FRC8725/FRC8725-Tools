@@ -23,6 +23,15 @@ export function createHome({ t }) {
           <p class="home-kicker">${escapeHtml(t('homeKicker'))}</p>
           <h2 id="homeTitle">${escapeHtml(t('homeTitle'))}</h2>
           <p class="home-lead">${escapeHtml(t('homeLead'))}</p>
+          <p class="home-lead">${escapeHtml(t('homeTeamIntro'))}</p>
+          <h3 class="home-facts-title">${escapeHtml(t('homeFactsTitle'))}</h3>
+          <ul class="home-facts">
+            ${['2026', '2025', '2024', '2023', '2022'].map(y => `<li>${escapeHtml(t('homeFact' + y))}</li>`).join('')}
+          </ul>
+          <p class="home-source">${escapeHtml(t('homeFactsSource'))}
+            <a href="https://frc-events.firstinspires.org/team/8725" target="_blank" rel="noopener">FRC Events</a> ·
+            <a href="https://www.thebluealliance.com/team/8725" target="_blank" rel="noopener">The Blue Alliance</a> ·
+            <a href="https://frc8725misty.blogspot.com/" target="_blank" rel="noopener">Blog</a></p>
           <p class="home-placeholder">${escapeHtml(t('homeTeamPlaceholder'))}</p>
         </div>
       </section>

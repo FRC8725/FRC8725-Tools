@@ -122,9 +122,7 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function getGearCardHeaderTitle(node, idx) {
-    const pd = (isSprocket(node)
-      ? (node.type === 'sprocket35' ? 9.525 : 6.35) / Math.sin(Math.PI / node.teeth)
-      : getPitchRadius(node.teeth) * 2).toFixed(2);
+    const pd = (nodeR(node) * 2).toFixed(2);
     const customName = (node && node.name ? node.name : '').trim();
     const prefix = customName
       ? `#0${idx + 1} · ${customName}`
@@ -331,9 +329,18 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   const isSprocket = n => !!n && (n.type === 'sprocket25' || n.type === 'sprocket35');
-  const GEAR_NODE_TYPES = ['gear', 'pulley', 'sprocket25', 'sprocket35'];
+  // 齒輪：gear10 = 10DP、gear = 20DP（舊存檔相容）、gear32 = 32DP
+  const GEAR_NODE_TYPES = ['gear10', 'gear', 'gear32', 'pulley', 'sprocket25', 'sprocket35'];
+  const isGearType = n => !!n && (n.type === 'gear' || n.type === 'gear10' || n.type === 'gear32');
+  const gearDP = n => (n.type === 'gear10' ? 10 : n.type === 'gear32' ? 32 : 20);
   function getPitchRadius(teeth) {
     return (teeth * PITCH) / (2 * Math.PI);
+  }
+  // 齒輪比頁每種物件的節圓半徑（mm）：齒輪 PD = N ÷ DP（英吋）；鏈輪 PD = p ÷ sin(π/N)；皮帶輪 HTD-5M
+  function nodeR(n) {
+    if (isGearType(n)) return (n.teeth * 25.4) / gearDP(n) / 2;
+    if (isSprocket(n)) return (n.type === 'sprocket35' ? 9.525 : 6.35) / Math.sin(Math.PI / n.teeth) / 2;
+    return getPitchRadius(n.teeth);
   }
 
   // =========================================================================
@@ -342,7 +349,7 @@ import { escapeHtml } from './ui/dom.js';
   function arrangeGearNodesInOrder() {
     let curX = 0;
     const gap = 22;
-    const radii = state.gearNodes.map(n => getPitchRadius(n.teeth));
+    const radii = state.gearNodes.map(n => nodeR(n));
     const totalW = radii.reduce((acc, r, idx) => acc + r * 2 + (idx > 0 ? gap : 0), 0);
     curX = -totalW / 2;
 
@@ -360,8 +367,8 @@ import { escapeHtml } from './ui/dom.js';
     const g2 = state.gearNodes[idxMoving];
     if (!g1 || !g2) return;
 
-    const r1 = getPitchRadius(g1.teeth);
-    const r2 = getPitchRadius(g2.teeth);
+    const r1 = nodeR(g1);
+    const r2 = nodeR(g2);
     const targetDist = r1 + r2;
 
     const oldX = g2.x, oldY = g2.y;
@@ -947,7 +954,9 @@ import { escapeHtml } from './ui/dom.js';
               <label class="field-label" for="gearType_${i}">${t('gearTypeLabel')}</label>
               <div class="select-wrap"><select id="gearType_${i}" class="gear-type-sel" data-gidx="${i}">
                 <option value="pulley" ${node.type === 'pulley' ? 'selected' : ''}>${t('typePulley')}</option>
+                <option value="gear10" ${node.type === 'gear10' ? 'selected' : ''}>${t('typeGear10')}</option>
                 <option value="gear" ${node.type === 'gear' ? 'selected' : ''}>${t('typeGear')}</option>
+                <option value="gear32" ${node.type === 'gear32' ? 'selected' : ''}>${t('typeGear32')}</option>
                 <option value="sprocket25" ${node.type === 'sprocket25' ? 'selected' : ''}>${t('typeSprocket25')}</option>
                 <option value="sprocket35" ${node.type === 'sprocket35' ? 'selected' : ''}>${t('typeSprocket35')}</option>
               </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
@@ -2527,7 +2536,7 @@ import { escapeHtml } from './ui/dom.js';
     if (state.mode === 3) {
       let minX = -60, maxX = 60, minY = -50, maxY = 50;
       state.gearNodes.forEach((n, idx) => {
-        const r = getPitchRadius(n.teeth) + 15;
+        const r = nodeR(n) + 15;
         if (idx === 0) {
           minX = n.x - r; maxX = n.x + r;
           minY = n.y - r; maxY = n.y + r;
@@ -2651,10 +2660,10 @@ import { escapeHtml } from './ui/dom.js';
 
   function drawToothedGear(node, idx, isHovered = false, isCenterHover = false, labelOffset = 0, labelBaseRadiusPx = null) {
     const c = w2s(node.x, node.y);
-    const pitchR = getPitchRadius(node.teeth);
+    const pitchR = nodeR(node);
     const rPx = pitchR * view.scale;
     const teeth = node.teeth;
-    const modulePx = (PITCH / Math.PI) * view.scale;
+    const modulePx = (25.4 / gearDP(node)) * view.scale; // 模數 = 25.4 ÷ DP（mm）
     const addendum = Math.min(rPx * 0.22, modulePx * 0.95);
     const dedendum = Math.min(rPx * 0.25, modulePx * 1.10);
     const outerR = rPx + addendum;
@@ -2722,7 +2731,7 @@ import { escapeHtml } from './ui/dom.js';
   }
 
   function drawGearNodeLabels(node, idx, c, outerR, labelOffset = 0) {
-    const typeName = node.type === 'gear' ? (state.lang === 'en' ? 'Gear' : '齒輪')
+    const typeName = isGearType(node) ? `${gearDP(node)}DP ${state.lang === 'en' ? 'Gear' : '齒輪'}`
       : (isSprocket(node) ? `${node.type === 'sprocket35' ? '#35' : '#25'} ${state.lang === 'en' ? 'Sprocket' : '鏈輪'}` : (state.lang === 'en' ? 'Pulley' : '皮帶輪'));
     const customName = (node.name || '').trim();
     const baseText = customName
@@ -2771,8 +2780,8 @@ import { escapeHtml } from './ui/dom.js';
       const pb = w2s(nb.x, nb.y);
 
       if (lk.kind === 'belt' || lk.kind === 'chain') {
-        const ra = getPitchRadius(na.teeth);
-        const rb = getPitchRadius(nb.teeth);
+        const ra = nodeR(na);
+        const rb = nodeR(nb);
         const seg1 = getTangent({ x: na.x, y: na.y, r: ra, s: 1 }, { x: nb.x, y: nb.y, r: rb, s: 1 });
         const seg2 = getTangent({ x: nb.x, y: nb.y, r: rb, s: 1 }, { x: na.x, y: na.y, r: ra, s: 1 });
         ctx.save();
@@ -2799,7 +2808,7 @@ import { escapeHtml } from './ui/dom.js';
     });
 
     const drawOrder = state.gearNodes
-      .map((node, idx) => ({ node, idx, r: getPitchRadius(node.teeth) }))
+      .map((node, idx) => ({ node, idx, r: nodeR(node) }))
       .sort((a, b) => b.r - a.r);
 
     // 計算同心共軸群組的最大外徑與堆疊層數，確保同軸物件的文字標籤永遠排在最外圈之上且不重疊
@@ -2808,10 +2817,10 @@ import { escapeHtml } from './ui/dom.js';
 
     for (let i = 0; i < state.gearNodes.length; i++) {
       let count = 0;
-      let maxR = getPitchRadius(state.gearNodes[i].teeth) * 1.12;
+      let maxR = nodeR(state.gearNodes[i]) * 1.12;
       for (let j = 0; j < state.gearNodes.length; j++) {
         if (Math.hypot(state.gearNodes[i].x - state.gearNodes[j].x, state.gearNodes[i].y - state.gearNodes[j].y) < 1.0) {
-          maxR = Math.max(maxR, getPitchRadius(state.gearNodes[j].teeth) * 1.12);
+          maxR = Math.max(maxR, nodeR(state.gearNodes[j]) * 1.12);
           if (j < i) count++;
         }
       }
@@ -2823,7 +2832,7 @@ import { escapeHtml } from './ui/dom.js';
       const isHover = view.hoverGearIdx === idx;
       const isCenterHover = view.hoverCenterIdx === idx;
       const baseLabelRPx = maxCoaxialRadiusPx[idx];
-      if (node.type === 'gear') {
+      if (isGearType(node)) {
         drawToothedGear(node, idx, isHover, isCenterHover, labelOffsets[idx], baseLabelRPx);
       } else {
         const c = w2s(node.x, node.y);
@@ -3274,7 +3283,7 @@ import { escapeHtml } from './ui/dom.js';
     const roleTxt = r => (r === 'input' ? t('roleInputTag') : (r === 'output' ? t('roleOutputTag') : t('roleNoneTag')));
     const rows = state.gearNodes.map((n, i) => [
       `${i + 1}${n.name ? ' ' + n.name : ''}`,
-      `${n.type === 'pulley' ? t('mbLegendPulley') : (isSprocket(n) ? t(n.type === 'sprocket35' ? 'typeSprocket35' : 'typeSprocket25') : t('ratioGearShort'))} ${n.teeth}T`,
+      `${n.type === 'pulley' ? t('mbLegendPulley') : (isSprocket(n) ? t(n.type === 'sprocket35' ? 'typeSprocket35' : 'typeSprocket25') : gearDP(n) + 'DP ' + t('ratioGearShort'))} ${n.teeth}T`,
       roleTxt(n.role),
       `${(+n.x).toFixed(1)}, ${(+n.y).toFixed(1)} mm`
     ]);
@@ -3548,9 +3557,27 @@ import { escapeHtml } from './ui/dom.js';
         scheduleInputHistory();
       }
     } else if (tEl.classList.contains('gear-type-sel')) {
+      const wasGear = isGearType(node);
       node.type = tEl.value;
+      // 換齒輪 DP：跟它咬合的整串齒輪一起換成同一種 DP，並重新貼合中心距
+      if (wasGear && isGearType(node)) {
+        const seen = new Set([idx]), queue = [idx];
+        while (queue.length) {
+          const cur = queue.shift();
+          state.gearLinks.forEach(lk => {
+            if (lk.kind !== 'mesh') return;
+            const other = lk.a === cur ? lk.b : (lk.b === cur ? lk.a : -1);
+            if (other < 0 || seen.has(other) || !isGearType(state.gearNodes[other])) return;
+            seen.add(other); queue.push(other);
+            state.gearNodes[other].type = node.type;
+            snapTwoGearsToMesh(cur, other);
+          });
+        }
+      }
       state.gearLinks = state.gearLinks.filter(lk => {
         const na = state.gearNodes[lk.a], nb = state.gearNodes[lk.b];
+        if (!na || !nb) return false;
+        if (lk.kind === 'mesh') return isGearType(na) && isGearType(nb) && gearDP(na) === gearDP(nb);
         return na.type === nb.type;
       });
       renderGearItemCards();
@@ -3860,7 +3887,7 @@ import { escapeHtml } from './ui/dom.js';
 
   function hitTestGearNode(wx, wy, screenX, screenY) {
     const order = state.gearNodes
-      .map((node, idx) => ({ node, idx, r: getPitchRadius(node.teeth) }))
+      .map((node, idx) => ({ node, idx, r: nodeR(node) }))
       .sort((a, b) => a.r - b.r);
 
     for (const { node, idx } of order) {
@@ -4073,7 +4100,7 @@ import { escapeHtml } from './ui/dom.js';
           );
 
           if (Math.hypot(nA.x - nB.x, nA.y - nB.y) < 1.0) {
-            nB.x += getPitchRadius(nA.teeth) + getPitchRadius(nB.teeth) + 15;
+            nB.x += nodeR(nA) + nodeR(nB) + 15;
           }
 
           if (nA.type === 'pulley' && nB.type === 'pulley') {
@@ -4082,10 +4109,12 @@ import { escapeHtml } from './ui/dom.js';
           } else if (isSprocket(nA) && nA.type === nB.type) {
             state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'chain' });
             showToast(t('toastChainLinked'));
-          } else if (nA.type === 'gear' && nB.type === 'gear') {
+          } else if (isGearType(nA) && isGearType(nB) && gearDP(nA) === gearDP(nB)) {
             state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'mesh' });
             snapTwoGearsToMesh(srcIdx, dstIdx);
             showToast(t('toastGearMeshed'));
+          } else if (isGearType(nA) && isGearType(nB)) {
+            showToast(t('toastDpMismatch'));
           }
           recordHistory();
         }
@@ -4096,7 +4125,7 @@ import { escapeHtml } from './ui/dom.js';
         const draggedIdx = view.draggingGearBodyIdx;
         view.draggingGearBodyIdx = -1;
         const draggedNode = state.gearNodes[draggedIdx];
-        const rDragged = getPitchRadius(draggedNode.teeth);
+        const rDragged = nodeR(draggedNode);
 
         for (let i = 0; i < state.gearNodes.length; i++) {
           if (i === draggedIdx) continue;
@@ -4106,7 +4135,7 @@ import { escapeHtml } from './ui/dom.js';
           if (isLinked) continue;
 
           const other = state.gearNodes[i];
-          const rOther = getPitchRadius(other.teeth);
+          const rOther = nodeR(other);
           const dist = Math.hypot(draggedNode.x - other.x, draggedNode.y - other.y);
 
           if (dist < (rDragged + rOther) * 0.72) {

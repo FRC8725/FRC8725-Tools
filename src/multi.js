@@ -159,6 +159,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   let locusTimer = 0;
   let sol = null;
   let selected = -1;
+  let hovered = -1; // 滑鼠停在哪個輪子上（顯示名稱標籤用）
   let lastSize = '';
   let active = false;
   let paint = {};
@@ -1284,9 +1285,9 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   // ---------------------------------------------------------------
   // 打分數：問題越嚴重分數越高；0 附近代表沒有錯誤。再加上移動距離，讓解越接近原本配置越好。
   const FIX_UNFIXABLE = new Set(['pulleyOnBack']);
-  function fixScore(ws, origin) {
+  function fixScore(ws, origin, Ltarget) {
     const s = solve(ws, true);
-    let bad = 0;
+    let bad = 0, lenBad = 0;
     const dep = interferenceDepth(ws, s.valid ? s : null, SPEC());
     bad += dep.overlap * 400;
     if (!s.valid) {
@@ -1310,7 +1311,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         if (w.code === 'wrapSuspicious' || w.code === 'pathCrossed' || w.code === 'outsideNoContact') bad += 3e4;
         else if (w.code === 'notOnBelt' || w.code === 'noContact') bad += 1.5e4;
       }
-      if (T().mode === 'teeth' && T().teeth > 0) bad += Math.abs(s.totalLen - targetLen()) * 60;
+      if (T().mode === 'teeth' && T().teeth > 0) lenBad = Math.abs(s.totalLen - (Ltarget ?? targetLen())) * 60;
+      bad += lenBad;
     }
     if (T().mode === 'center') {
       const { a, b, center } = T();
@@ -1318,7 +1320,81 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     }
     let move = 0;
     ws.forEach((w, i) => { if (i < origin.length) move += Math.hypot(w.x - origin[i].x, w.y - origin[i].y); });
-    return { total: bad + move * 0.4, bad, sol: s };
+    // errBad：不算長度誤差的「錯誤」分數（0 附近 = 沒有干涉、嚙合等錯誤）
+    return { total: bad + move * 0.4, bad, errBad: bad - lenBad, move, sol: s };
+  }
+
+  // 完美張緊收尾：錯誤都解掉之後，沿某個方向移動一個沒固定的輪子，讓皮帶長剛好 = 目標齒數 × 節距，
+  // 而且移動後仍然沒有錯誤。張緊輪優先（沿它設定的方向），再試其他可動輪與新加的惰輪的 16 個方向＋長度梯度方向。
+  // 目前齒數做不到時，依序試 ±1、±2、±3 齒，回傳實際用的齒數。
+  async function tensionPolish(ws, movable, origin, deadline) {
+    if (T().mode !== 'teeth' || !(T().teeth > 0) || !movable.length) return null;
+    const pitch = SPEC().pitch;
+    const lenAt = (tws, k, x, y) => {
+      const ox = tws[k].x, oy = tws[k].y;
+      tws[k].x = x; tws[k].y = y;
+      const r = solve(tws, true);
+      tws[k].x = ox; tws[k].y = oy;
+      return r.valid && !r.crossed ? r.totalLen : NaN;
+    };
+    const order = movable.slice().sort((a, b) => (b === K().idx) - (a === K().idx));
+    const dists = []; for (let d = 0.05; d <= 400; d *= 1.12) dists.push(d);
+    const tryTeeth = n => {
+      const Lt = n * pitch;
+      let pick = null;
+      for (const k of order) {
+        if (performance.now() > deadline || cancelled()) break;
+        const x0 = ws[k].x, y0 = ws[k].y;
+        const dirs = [];
+        if (k === K().idx && K().axis !== 'free') {
+          const r = ws[K().ref] || ws[0];
+          if (K().axis === 'x') dirs.push([1, 0]);
+          else if (K().axis === 'y') dirs.push([0, 1]);
+          else { const vx = x0 - r.x, vy = y0 - r.y, L = Math.hypot(vx, vy); dirs.push(L < 1e-6 ? [1, 0] : [vx / L, vy / L]); }
+        } else {
+          const h = 0.05, gx = lenAt(ws, k, x0 + h, y0) - lenAt(ws, k, x0 - h, y0), gy = lenAt(ws, k, x0, y0 + h) - lenAt(ws, k, x0, y0 - h);
+          const gl = Math.hypot(gx, gy);
+          if (Number.isFinite(gl) && gl > 1e-9) dirs.push([gx / gl, gy / gl]);
+          for (let j = 0; j < 16; j++) dirs.push([Math.cos(j * Math.PI / 8), Math.sin(j * Math.PI / 8)]);
+        }
+        for (const [dx, dy] of dirs) {
+          for (const sgn of [1, -1]) {
+            // 由近到遠找第一個變號區間，二分法求根
+            let pt = 0, pg = lenAt(ws, k, x0, y0) - Lt;
+            for (const d of dists) {
+              const tt = sgn * d, g = lenAt(ws, k, x0 + dx * tt, y0 + dy * tt) - Lt;
+              if (Number.isFinite(pg) && Number.isFinite(g) && (pg < 0) !== (g < 0)) {
+                let lo = pt, hi = tt, glo = pg;
+                for (let it = 0; it < 60 && Math.abs(hi - lo) > 1e-5; it++) {
+                  const mid = (lo + hi) / 2, gm = lenAt(ws, k, x0 + dx * mid, y0 + dy * mid) - Lt;
+                  if (!Number.isFinite(gm)) { hi = mid; continue; }
+                  if ((gm < 0) === (glo < 0)) { lo = mid; glo = gm; } else hi = mid;
+                }
+                const tt2 = Math.abs(glo) < 1e-3 ? lo : (lo + hi) / 2;
+                const tws = clone(ws);
+                tws[k].x = +(x0 + dx * tt2).toFixed(3); tws[k].y = +(y0 + dy * tt2).toFixed(3);
+                const sc = fixScore(tws, origin, Lt);
+                if (sc.errBad <= 0.5 && sc.sol.valid && Math.abs(sc.sol.totalLen - Lt) < 0.01 && (!pick || sc.move < pick.sc.move)) pick = { sc, tws, n };
+                break;
+              }
+              pt = tt; pg = g;
+            }
+          }
+        }
+        if (pick && k === K().idx) break; // 張緊輪能做到就用張緊輪
+      }
+      return pick;
+    };
+    const n0 = Math.round(T().teeth);
+    for (const dn of [0, 1, -1, 2, -2, 3, -3]) {
+      const n = n0 + dn;
+      if (n < 20) continue;
+      const pick = tryTeeth(n);
+      if (pick) return pick;
+      await new Promise(r => setTimeout(r, 0));
+      if (performance.now() > deadline || cancelled()) break;
+    }
+    return null;
   }
 
   // 是否還有「要修」的問題（錯誤、達不到目標齒數）
@@ -1446,14 +1522,27 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         if (!round || round.sc.bad >= best.bad - 1) break;
         best = round.sc; bestWs = round.tws; added++;
       }
-      if (best.bad >= fixScore(state.wheels, origin).bad - 0.5 && !added) {
+      // 收尾：錯誤解掉後一定要同時達成完美張緊（皮帶長 = 齒數 × 節距）
+      let tensionNote = '';
+      if (T().mode === 'teeth' && T().teeth > 0 && best.errBad <= 0.5) {
+        const mv = movable0.concat(bestWs.map((_, i) => i).filter(i => i >= origin.length));
+        const tp = await tensionPolish(bestWs, mv, origin, performance.now() + 4000);
+        if (tp) {
+          bestWs = tp.tws;
+          best = tp.sc;
+          if (tp.n !== Math.round(T().teeth)) tensionNote = fmt(t('mbFixTeethChanged'), { from: Math.round(T().teeth), n: tp.n });
+          best.newTeeth = tp.n;
+        } else tensionNote = t('mbFixNoTension');
+      }
+      if (best.bad >= fixScore(state.wheels, origin).bad - 0.5 && !added && !best.newTeeth) {
         showFixResult(null, (movable0.length ? t('mbFixNoBetter') : t('mbFixAllLocked')) + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
         return;
       }
       // 修復期間使用者改過配置（或按了取消）就不套用，避免覆蓋新的編輯
       if (cancelled() || JSON.stringify(state) !== startKey) { toast(t('mbFixAborted')); return; }
       // 套用：座標取到 0.01 mm
-      bestWs.forEach(w => { w.x = +w.x.toFixed(2); w.y = +w.y.toFixed(2); delete w.added; });
+      bestWs.forEach(w => { w.x = +w.x.toFixed(3); w.y = +w.y.toFixed(3); delete w.added; });
+      if (best.newTeeth) T().teeth = best.newTeeth;
       const moved = [];
       bestWs.forEach((w, i) => {
         if (i >= origin.length) return;
@@ -1463,6 +1552,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       const addedIdx = bestWs.map((_, i) => i).filter(i => i >= origin.length);
       state.wheels = bestWs;
       selected = -1;
+      renderTargetForm();
       renderList();
       view.fitted = false;
       update();
@@ -1471,7 +1561,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       moved.forEach(m => parts.push(fmt(t('mbFixMoved'), { n: m.n, d: fmtLen(m.d), x: fmtLen(m.x), y: fmtLen(m.y) })));
       addedIdx.forEach(i => parts.push(fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(bestWs[i].x), y: fmtLen(bestWs[i].y) })));
       const head = solved ? t('mbFixDone') : t('mbFixPartial');
-      showFixResult(solved, head + (parts.length ? '：' + parts.join('；') : '') + '。' + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
+      if (solved && T().mode === 'teeth') tensionNote = (tensionNote ? tensionNote + ' ' : '') + fmt(t('mbFixTensioned'), { n: T().teeth, l: fmtLen(sol.totalLen) });
+      showFixResult(solved, head + (parts.length ? '：' + parts.join('；') : '') + '。' + (tensionNote ? tensionNote + ' ' : '') + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
     } finally {
       fixing = false;
       document.querySelectorAll('[data-autofix]').forEach(b => { b.textContent = t('mbAutoFix'); });
@@ -1577,6 +1668,81 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     ctx.closePath();
   }
 
+  // 鏈條路徑（世界座標折線）：切線段＋輪上的弧，弧每 0.1 mm 取一點
+  function chainPolyline() {
+    const pts = [];
+    const n = sol.segs.length;
+    for (let k = 0; k < n; k++) {
+      const seg = sol.segs[k];
+      pts.push({ x: seg.p1.x, y: seg.p1.y }, { x: seg.p2.x, y: seg.p2.y });
+      const r = sol.wheels[seg.to], node = state.wheels[seg.to], nextSeg = sol.segs[(k + 1) % n];
+      const a0 = Math.atan2(seg.p2.y - node.y, seg.p2.x - node.x);
+      const a1 = Math.atan2(nextSeg.p1.y - node.y, nextSeg.p1.x - node.x);
+      const TAU = Math.PI * 2;
+      // drawCCW（螢幕逆時針）＝ 世界角度增加
+      const d = r.drawCCW ? ((a1 - a0) % TAU + TAU) % TAU : -(((a0 - a1) % TAU + TAU) % TAU);
+      const steps = Math.max(2, Math.ceil(Math.abs(d) * r.r / 0.1));
+      for (let j = 1; j < steps; j++) {
+        const a = a0 + d * j / steps;
+        pts.push({ x: node.x + r.r * Math.cos(a), y: node.y + r.r * Math.sin(a) });
+      }
+    }
+    return pts;
+  }
+
+  // 沿路徑放滾子：相鄰滾子的直線距離剛好一個節距（在鏈輪上就會落在齒溝上）
+  function chainRollers() {
+    const pts = chainPolyline();
+    const P = SPEC().pitch, n = pts.length;
+    const out = [{ ...pts[0] }];
+    let seg = 0, cur = pts[0];
+    const maxCount = Math.round(sol.totalLen / P) + 2;
+    while (out.length < maxCount) {
+      let found = null;
+      // 從目前線段往後找：線段上第一個與 cur 距離 = P 的點
+      for (let s = seg; s < n && !found; s++) {
+        const a = s === seg ? cur : pts[s], b = pts[(s + 1) % n];
+        if (s === n - 1 && b === pts[0] && Math.hypot(b.x - cur.x, b.y - cur.y) < P) break;
+        const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - cur.x, fy = a.y - cur.y;
+        const A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - P * P;
+        const disc = B * B - 4 * A * C;
+        if (A < 1e-12 || disc < 0) continue;
+        const u = (-B + Math.sqrt(disc)) / (2 * A);
+        if (u >= 0 && u <= 1) { found = { x: a.x + dx * u, y: a.y + dy * u }; seg = s; }
+      }
+      if (!found) break;
+      out.push(found); cur = found;
+    }
+    // 最後一個滾子離起點太近（不足半節）就拿掉，避免重疊
+    if (out.length > 2 && Math.hypot(out[out.length - 1].x - out[0].x, out[out.length - 1].y - out[0].y) < P * 0.5) out.pop();
+    return out;
+  }
+
+  // 鏈輪齒形：齒尖在外徑，齒溝是以節圓上的滾子座為圓心、半徑略大於滾子的半圓
+  function sprocketPath(w, i) {
+    const spec = SPEC();
+    const N = w.teeth, R = pulleyPitchRadius(N, spec), Ro = physR(w), rs = spec.rollerD / 2 * 1.03;
+    // 讓齒溝對齊鏈條：第一個齒溝放在鏈條開始接觸這個輪子的位置
+    let phase = 0;
+    if (sol && sol.valid) {
+      const seg = sol.segs.find(g => g.to === i);
+      if (seg) phase = Math.atan2(seg.p2.y - w.y, seg.p2.x - w.x);
+    }
+    const sc = view.scale;
+    const c = w2s(w.x, w.y);
+    ctx.beginPath();
+    for (let j = 0; j < N; j++) {
+      const th = phase + (j * 2 * Math.PI) / N;
+      const tipA = th - Math.PI / N;
+      const tip = w2s(w.x + Ro * Math.cos(tipA), w.y + Ro * Math.sin(tipA));
+      if (j === 0) ctx.moveTo(tip.x, tip.y); else ctx.lineTo(tip.x, tip.y);
+      const seat = { x: c.x + R * sc * Math.cos(-th), y: c.y + R * sc * Math.sin(-th) };
+      // 世界角度 th−π/2 → th−3π/2（往圓心那半邊）；螢幕角度取負，順時針遞增
+      ctx.arc(seat.x, seat.y, rs * sc, -th + Math.PI / 2, -th + Math.PI * 1.5, false);
+    }
+    ctx.closePath();
+  }
+
   function drawNow() {
     const rect = canvasRect();
     ctx.clearRect(0, 0, rect.width, rect.height);
@@ -1648,8 +1814,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       const off = sol && sol.valid && sol.wheels[i] && sol.wheels[i].excluded;
       ctx.globalAlpha = off ? 0.45 : 1;
       const bad = sol && sol.warnings.some(x => (x.index === i || x.index2 === i) && ['pulleyOnBack', 'wrapSuspicious', 'beltHitsWheel', 'wheelsOverlap', 'outsideNoContact'].includes(x.code) || (x.code === 'lowMesh' && x.index === i && x.mesh < 3));
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, pr, 0, Math.PI * 2);
+      // 鏈輪：放大到看得清楚齒的時候畫齒形，否則畫外徑圓
+      const toothed = isPulley && isChain() && SPEC().pitch * view.scale >= 5;
+      const shape = () => { if (toothed) sprocketPath(w, i); else { ctx.beginPath(); ctx.arc(c.x, c.y, pr, 0, Math.PI * 2); } };
+      shape();
       ctx.fillStyle = isPulley ? paint.primarySurface : paint.surface2;
       ctx.fill();
       if (i === selected) {
@@ -1669,8 +1837,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         ctx.arc(c.x, c.y, pr + 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, pr, 0, Math.PI * 2);
+        shape();
       }
       ctx.lineWidth = i === selected ? 3 : 2;
       ctx.strokeStyle = bad ? paint.danger : (isPulley ? paint.primary : paint.muted);
@@ -1692,8 +1859,38 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       ctx.globalAlpha = 1;
     });
 
-    // 皮帶
-    if (sol && sol.valid) {
+    // 鏈條：放大時畫鏈板與滾子，縮小時畫一條節線
+    if (sol && sol.valid && isChain()) {
+      const spec = SPEC(), sc = view.scale;
+      ctx.save();
+      beltPath();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = paint.primary;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      if (spec.pitch * sc >= 5) {
+        const rl = chainRollers();
+        ctx.lineCap = 'round';
+        for (let k = 0; k < rl.length; k++) {
+          const a = w2s(rl[k].x, rl[k].y), b = w2s(rl[(k + 1) % rl.length].x, rl[(k + 1) % rl.length].y);
+          // 內外鏈板交替：外鏈板較寬、顏色較亮
+          const outer = k % 2 === 0;
+          ctx.strokeStyle = outer ? paint.muted : paint.border;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = spec.plateH * sc * (outer ? 1 : 0.82);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(1, sc * 0.4);
+        for (const p of rl) {
+          const q = w2s(p.x, p.y);
+          ctx.beginPath(); ctx.arc(q.x, q.y, spec.rollerD / 2 * sc, 0, Math.PI * 2);
+          ctx.fillStyle = paint.surface2; ctx.fill();
+          ctx.strokeStyle = paint.primary; ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else if (sol && sol.valid) {
       ctx.save();
       beltPath();
       ctx.lineJoin = 'round';
@@ -1723,11 +1920,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       ctx.restore();
     }
 
-    // 編號標籤
+    // 編號標籤：平常隱藏，只顯示滑鼠停留或選取中的輪子（避免標籤互相重疊）
     ctx.font = `600 12px ${paint.font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     state.wheels.forEach((w, i) => {
+      if (i !== hovered && i !== selected) return;
       const c = w2s(w.x, w.y);
       const pr = physR(w) * view.scale;
       const label = (w.kind === 'pulley' ? `${i + 1} · ${w.teeth}T` : `${i + 1} · Ø${w.od}`) + (w.locked ? ' · ' + t('mbLockedShort') : '');
@@ -1834,7 +2032,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       drag = { i, dx: state.wheels[i].x - wpt.x, dy: state.wheels[i].y - wpt.y, moved: false };
       select(i, true);
     } else {
-      drag = { pan: true, sx: p.x, sy: p.y, ox: view.ox, oy: view.oy };
+      drag = { pan: true, sx: p.x, sy: p.y, ox: view.ox, oy: view.oy, moved: false };
     }
     canvas.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -1844,9 +2042,11 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (!drag) {
       const h = hitWheel(p.x, p.y);
       canvas.style.cursor = h >= 0 ? (state.wheels[h].locked ? 'not-allowed' : 'move') : 'grab';
+      if (e.pointerType === 'mouse' && h !== hovered) { hovered = h; draw(); }
       return;
     }
     if (drag.pan) {
+      if (Math.hypot(p.x - drag.sx, p.y - drag.sy) > 4) drag.moved = true;
       view.ox = drag.ox + (p.x - drag.sx);
       view.oy = drag.oy + (p.y - drag.sy);
       draw();
@@ -1861,11 +2061,14 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       update(); renderList();
       if (drag.teethChanged) toast(fmt(t('mbTeethDragged'), { n: T().teeth }));
     }
+    // 點一下空白處（沒有拖動）：取消選取，名稱標籤跟著收起（觸控裝置靠這個隱藏）
+    if (drag && drag.pan && !drag.moved && selected >= 0) { drag = null; select(-1, false); return; }
     drag = null;
     draw();
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => { if (hovered >= 0) { hovered = -1; draw(); } });
 
   // 雙擊空白處：在該位置新增惰輪（自動排序會幫它接進最近的皮帶段）
   canvas.addEventListener('dblclick', e => {
