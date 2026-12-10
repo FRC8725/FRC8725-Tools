@@ -5,6 +5,7 @@ import { createMultiBelt } from './multi.js';
 import { createCalcs } from './calcs.js';
 import { encodeCode, decodeCode, takeShareCodeFromHash, copyText, exportAnnotatedPng } from './share.js';
 import { openDialog } from './ui/dialog.js';
+import { showCodeDialog } from './code-dialog.js';
 import { escapeHtml } from './ui/dom.js';
 
 (function() {
@@ -732,8 +733,7 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('btnResetView').textContent = t('resetView');
     document.getElementById('btnPreset').textContent = t('loadPreset');
     document.getElementById('btnRatioPng').textContent = t('mbExportPng');
-    document.getElementById('btnRatioShare').textContent = t('mbCopyCode');
-    document.getElementById('btnRatioPaste').textContent = t('mbPasteCode');
+    document.getElementById('btnShareCodeText').textContent = t('mbCopyCode');
 
     document.getElementById('legPulley').textContent = t('legPulley');
     document.getElementById('legIdler').textContent = t('legIdler');
@@ -850,8 +850,6 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('btnResetView').style.display = isMode4 ? 'none' : 'inline-flex';
     document.getElementById('btnPreset').style.display = isMode4 ? 'none' : 'inline-flex';
     document.getElementById('btnRatioPng').style.display = state.mode === 3 ? 'inline-flex' : 'none';
-    document.getElementById('btnRatioShare').style.display = state.mode === 3 ? 'inline-flex' : 'none';
-    document.getElementById('btnRatioPaste').style.display = state.mode === 3 ? 'inline-flex' : 'none';
     document.getElementById('camHudQuickBar').style.display = isMode4 ? 'flex' : 'none';
 
     const specBadge = document.getElementById('topbarSpecBadge');
@@ -3104,6 +3102,7 @@ import { escapeHtml } from './ui/dom.js';
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
     state.mode = m;
+    document.getElementById('btnShareCode').hidden = m === 4;
     setNavActive('btnModeChain', m === 5 && multiFamily === 'chain');
     [6, 7, 8, 9].forEach(k => setNavActive('btnMode' + k, m === k));
     setNavActive('btnMode1', m === 1);
@@ -3231,7 +3230,6 @@ import { escapeHtml } from './ui/dom.js';
       }
     });
   }
-  document.getElementById('btnRatioPaste').addEventListener('click', openPasteCodeDialog);
   document.getElementById('btnPasteCode').addEventListener('click', openPasteCodeDialog);
   // 在頁面任何非輸入框的地方 Ctrl+V 一串 8725 代碼，直接載入
   document.addEventListener('paste', async e => {
@@ -3242,12 +3240,15 @@ import { escapeHtml } from './ui/dom.js';
     e.preventDefault();
     if (!(await loadShareCode(txt))) showToast(t('codeDlgBad'));
   });
-  document.getElementById('btnRatioShare').addEventListener('click', async () => {
+  document.getElementById('btnShareCode').addEventListener('click', async () => {
+    if (state.mode === 5) { multi.shareCode(); return; }
+    if (CALC_MODES[state.mode]) { calcs.shareCode(); return; }
+    if (state.mode !== 3) return;
     const payload = {
       gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2) })),
       gearLinks: state.gearLinks.map(l => ({ a: l.a, b: l.b, kind: l.kind }))
     };
-    showToast(t(await copyText(await encodeCode('G', payload)) ? 'mbCodeCopied' : 'mbShareFailed'));
+    showCodeDialog(await encodeCode('G', payload), t, showToast);
   });
   document.getElementById('btnRatioPng').addEventListener('click', async () => {
     drawNow();

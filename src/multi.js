@@ -7,7 +7,8 @@ import {
 } from './multi-core.js';
 import { confirmDialog } from './ui/dialog.js';
 import { escapeHtml } from './ui/dom.js';
-import { encodeCode, copyText, exportAnnotatedPng } from './share.js';
+import { encodeCode, exportAnnotatedPng } from './share.js';
+import { showCodeDialog } from './code-dialog.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
 const MAX_WHEELS = 10;
@@ -494,9 +495,6 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     });
     return st;
   }
-  document.getElementById('mbShareLink').addEventListener('click', async () => {
-    copyCodeFor(sharePayload());
-  });
   document.getElementById('mbExportPng').addEventListener('click', async () => {
     if (!sol || !sol.valid) { toast(t('mbExportInvalid')); return; }
     const saved = { ...view };
@@ -662,10 +660,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   });
   async function copyCodeFor(st) {
     const code = await encodeCode('B', st);
-    toast(t(await copyText(code) ? 'mbCodeCopied' : 'mbShareFailed'));
+    showCodeDialog(code, t, toast);
   }
-  document.getElementById('mbCopyCode').addEventListener('click', () => copyCodeFor(sharePayload()));
-  document.getElementById('mbPasteCode').addEventListener('click', () => pasteCode && pasteCode());
 
   // ---------------------------------------------------------------
   // 單位（內部一律 mm）
@@ -1958,6 +1954,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       draw();
     },
     reportText,
+    shareCode() { copyCodeFor(sharePayload()); },
     undo,
     redo,
     toastCopied() { toast(t('toastReportCopied')); }

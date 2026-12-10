@@ -5,7 +5,8 @@ import {
   MOTORS, G, motorById, gearCenter, simElevator, simArm, comAt, tipLimits, drivetrain, armSpring
 } from './calc-core.js';
 import { escapeHtml } from './ui/dom.js';
-import { encodeCode, copyText } from './share.js';
+import { encodeCode } from './share.js';
+import { showCodeDialog } from './code-dialog.js';
 
 const IN = 25.4;
 const LBF = 4.44822;
@@ -209,8 +210,6 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
                 </div>
                 <ul class="mb-save-list" id="calcSaveList"></ul>
                 <div class="mb-save-tools">
-                  <button type="button" class="button button--sm" data-act="code">${escapeHtml(t('mbCopyCode'))}</button>
-                  <button type="button" class="button button--sm" data-act="paste">${escapeHtml(t('mbPasteCode'))}</button>
                   <button type="button" class="button button--sm" data-act="reset">${escapeHtml(t('c_reset'))}</button>
                 </div>
               </div>
@@ -638,7 +637,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
 
   async function copyCode(v) {
     const code = await encodeCode('C', { c: cur, v });
-    toast(t(await copyText(code) ? 'mbCodeCopied' : 'mbShareFailed'));
+    showCodeDialog(code, t, toast);
   }
 
   // 儲存的配置（每個工具各自一份）
@@ -683,6 +682,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       save(d.c);
       return d.c;
     },
-    current() { return cur; }
+    current() { return cur; },
+    shareCode() { if (cur) copyCode(vals[cur]); }
   };
 }

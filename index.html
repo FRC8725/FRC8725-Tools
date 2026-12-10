@@ -112,6 +112,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-zap.svg#icon-zap"></use></svg>
             <span id="btnThemeText">白色主題</span>
           </button>
+          <button type="button" class="button button--ghost" id="btnShareCode">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-send.svg#icon-send"></use></svg>
+            <span id="btnShareCodeText">分享代碼</span>
+          </button>
           <button type="button" class="button button--ghost" id="btnPasteCode">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-clipboard.svg#icon-clipboard"></use></svg>
             <span id="btnPasteCodeText">貼上代碼</span>
@@ -503,8 +507,6 @@
               <button type="button" class="button button--sm" id="btnResetView">置中視角</button>
               <button type="button" class="button button--sm" id="btnPreset">載入示意圖預設</button>
               <button type="button" class="button button--sm" id="btnRatioPng" style="display:none;">匯出圖片</button>
-              <button type="button" class="button button--sm" id="btnRatioShare" style="display:none;">複製分享代碼</button>
-              <button type="button" class="button button--sm" id="btnRatioPaste" style="display:none;">貼上代碼載入</button>
               <span class="hud-hint" id="canvasHudHint">
                 左鍵拖曳惰輪 · 滾輪縮放 · 空白鍵+左鍵或右鍵平移
               </span>
@@ -638,8 +640,6 @@
                   </div>
                   <ul class="mb-save-list" id="mbSaveList"></ul>
                   <div class="mb-save-tools">
-                    <button type="button" class="button button--sm" id="mbCopyCode"><span id="mbCopyCodeText">複製分享代碼</span></button>
-                    <button type="button" class="button button--sm" id="mbPasteCode"><span id="mbPasteCodeText">貼上代碼載入</span></button>
                   </div>
                 </div>
               </div>
@@ -778,7 +778,6 @@
                 <button type="button" class="button button--sm" id="mbAutoFix" data-autofix disabled>一鍵修復</button>
                 <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
                 <button type="button" class="button button--sm" id="mbExportPng"><span id="mbExportPngText">匯出圖片</span></button>
-                <button type="button" class="button button--sm" id="mbShareLink"><span id="mbShareLinkText">複製分享代碼</span></button>
                 <button type="button" class="button button--sm" id="mbPaneToggle" aria-expanded="true" aria-controls="mbFormPane"><span id="mbPaneToggleText">收起設定</span></button>
                 <span class="hud-hint" id="mbCanvasHint">拖曳移動輪子 · 雙擊空白處新增惰輪 · 方向鍵微調</span>
               </div>
