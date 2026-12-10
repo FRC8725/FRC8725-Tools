@@ -558,35 +558,25 @@
 
       <!-- ================= 模式五：多輪皮帶系統 ================= -->
       <div class="multi-view" id="multiView" hidden>
-        <section class="summary-strip" aria-label="多輪皮帶計算結果">
+        <section class="summary-strip summary-strip--3" aria-label="皮帶計算結果">
           <div class="stat stat-tile stat-tile--highlight">
             <div class="stat-head">
+              <span class="stat-label" id="mbStatMainLabel">算出的中心距</span>
+              <span class="tag" id="mbStatMainTag">C-C</span>
+            </div>
+            <div class="stat-body">
+              <span class="stat-value num" id="mbResMain">--</span>
+              <span class="stat-note num" id="mbResMainNote"></span>
+            </div>
+          </div>
+          <div class="stat stat-tile">
+            <div class="stat-head">
               <span class="stat-label" id="mbStatLenLabel">皮帶節線長度</span>
-              <span class="badge badge--primary">EXACT</span>
+              <span class="tag">LENGTH</span>
             </div>
             <div class="stat-body">
               <span class="stat-value num" id="mbResLen">-- mm</span>
               <span class="stat-note num" id="mbResLenNote"></span>
-            </div>
-          </div>
-          <div class="stat stat-tile">
-            <div class="stat-head">
-              <span class="stat-label" id="mbStatUpLabel">皮帶齒數</span>
-              <span class="tag">BELT</span>
-            </div>
-            <div class="stat-body">
-              <span class="stat-value num" id="mbResUp">--</span>
-              <span class="stat-note num" id="mbResUpNote"></span>
-            </div>
-          </div>
-          <div class="stat stat-tile">
-            <div class="stat-head">
-              <span class="stat-label" id="mbStatDownLabel">中心距</span>
-              <span class="tag">C-C</span>
-            </div>
-            <div class="stat-body">
-              <span class="stat-value num" id="mbResDown">--</span>
-              <span class="stat-note num" id="mbResDownNote"></span>
             </div>
           </div>
           <div class="stat stat-tile">
@@ -604,6 +594,30 @@
         <div class="workbench">
           <aside class="form-pane" id="mbFormPane">
             <div class="pane-group">
+              <div class="card card--flush" id="mbSavesCard">
+                <div class="card-head">
+                  <h2 id="mbCardSavesTitle">我的配置</h2>
+                  <span class="tag num" id="mbSavesCount">0</span>
+                </div>
+                <div class="card-body">
+                  <div class="mb-save-row">
+                    <label class="visually-hidden" id="mbSaveNameLabel" for="mbSaveName">配置名稱</label>
+                    <input type="text" id="mbSaveName" maxlength="60" autocomplete="off" placeholder="配置名稱，例如：底盤 90 齒" />
+                    <button type="button" class="button button--primary" id="mbSaveBtn"><span id="mbSaveBtnText">儲存</span></button>
+                  </div>
+                  <div class="mb-save-search">
+                    <label class="visually-hidden" id="mbSaveSearchLabel" for="mbSaveSearch">搜尋配置</label>
+                    <input type="search" id="mbSaveSearch" autocomplete="off" placeholder="搜尋名稱或齒數、中心距" />
+                  </div>
+                  <ul class="mb-save-list" id="mbSaveList"></ul>
+                  <div class="mb-save-tools">
+                    <button type="button" class="button button--sm" id="mbSaveExport"><span id="mbSaveExportText">匯出檔案</span></button>
+                    <button type="button" class="button button--sm" id="mbSaveImport"><span id="mbSaveImportText">匯入檔案</span></button>
+                    <input type="file" id="mbSaveFile" accept="application/json,.json" hidden />
+                  </div>
+                </div>
+              </div>
+
               <div class="card card--flush">
                 <div class="card-head"><h2 id="mbCardBeltTitle">1. 皮帶與目標</h2></div>
                 <div class="card-body">

@@ -4,9 +4,12 @@ import {
   HTD5M, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
   checkInterference
 } from './multi-core.js';
+import { confirmDialog } from './ui/dialog.js';
+import { escapeHtml } from './ui/dom.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
 const MAX_WHEELS = 10;
+const SAVES_KEY = 'frc8725.tools.beltSaves';
 
 // target：目標（齒數或中心距）；tension：用哪個輪、往哪個方向調整來達成目標齒數
 const PRESETS = {
@@ -158,10 +161,13 @@ export function createMultiBelt({ t, toast }) {
   function renderStatic() {
     const set = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = t(key); };
     set('mbStatLenLabel', 'mbStatLen');
-    set('mbStatUpLabel', 'mbStatTarget');
-    set('mbStatDownLabel', 'mbStatCenter');
     set('mbStatMeshLabel', 'mbStatMesh');
     set('mbCardBeltTitle', 'mbCardBelt');
+    ['mbCardSavesTitle:mbCardSaves', 'mbSaveNameLabel:mbSaveName', 'mbSaveBtnText:mbSave', 'mbSaveSearchLabel:mbSaveSearch',
+      'mbSaveExportText:mbSaveExport', 'mbSaveImportText:mbSaveImport'].forEach(x => { const [id, key] = x.split(':'); set(id, key); });
+    document.getElementById('mbSaveName').placeholder = t('mbSaveNamePh');
+    document.getElementById('mbSaveSearch').placeholder = t('mbSaveSearchPh');
+    renderSaves();
     set('mbBeltTypeLabel', 'mbBeltType');
     set('mbPresetLabel', 'mbPreset');
     set('mbCardWheelsTitle', 'mbCardWheels');
@@ -397,6 +403,8 @@ export function createMultiBelt({ t, toast }) {
     const unit = state.unit;
     state = normalize(clone(p));
     state.unit = unit;
+    currentSaveId = '';
+    renderSaves();
     state.autoOrder = document.getElementById('mbAutoOrder').checked;
     selected = -1;
     expanded = -1;
@@ -408,6 +416,168 @@ export function createMultiBelt({ t, toast }) {
     update();
   });
   document.getElementById('mbFit').addEventListener('click', () => { fitView(); draw(); });
+
+  // ---------------------------------------------------------------
+  // 我的配置（存在瀏覽器 localStorage，可匯出／匯入 JSON）
+  // ---------------------------------------------------------------
+  let currentSaveId = '';
+  function loadSaves() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVES_KEY));
+      return Array.isArray(raw) ? raw.filter(validSave) : [];
+    } catch (_) { return []; }
+  }
+  function writeSaves(list) {
+    try { localStorage.setItem(SAVES_KEY, JSON.stringify(list)); return true; } catch (_) { toast(t('mbSaveFailed')); return false; }
+  }
+  function validSave(e) {
+    return e && typeof e.name === 'string' && e.state && Array.isArray(e.state.wheels) && e.state.wheels.length >= 2;
+  }
+  function saveSummary() {
+    const s = { mode: T().mode, wheels: state.wheels.length, teeth: null, center: null, length: null };
+    if (sol && sol.valid) {
+      s.length = +sol.totalLen.toFixed(2);
+      s.teeth = T().mode === 'teeth' && T().teeth > 0 ? T().teeth : sol.teethDown;
+      const [ia, ib] = centerPair();
+      const A = state.wheels[ia], B = state.wheels[ib];
+      if (A && B && ia !== ib) s.center = +Math.hypot(B.x - A.x, B.y - A.y).toFixed(2);
+    }
+    return s;
+  }
+  function saveMeta(e) {
+    const m = e.summary || {};
+    const parts = [fmt(t('mbSaveWheels'), { n: m.wheels || e.state.wheels.length })];
+    if (m.teeth) parts.push(`${m.teeth} ${t('mbTeethUnit')}`);
+    if (m.center) parts.push(`C-C ${fmtLen(m.center)}`);
+    const d = new Date(e.savedAt || 0);
+    if (!Number.isNaN(d.getTime())) parts.push(d.toLocaleDateString());
+    return parts.join(' · ');
+  }
+  function renderSaves() {
+    const list = loadSaves();
+    document.getElementById('mbSavesCount').textContent = String(list.length);
+    const q = document.getElementById('mbSaveSearch').value.trim().toLowerCase().replace(/\s+/g, '');
+    const shown = list
+      .filter(e => !q || (e.name + saveMeta(e)).toLowerCase().replace(/\s+/g, '').includes(q))
+      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    const ul = document.getElementById('mbSaveList');
+    if (!list.length) { ul.innerHTML = `<li class="mb-note mb-save-empty">${escapeHtml(t('mbSaveEmpty'))}</li>`; return; }
+    if (!shown.length) { ul.innerHTML = `<li class="mb-note mb-save-empty">${escapeHtml(t('mbSaveNoMatch'))}</li>`; return; }
+    ul.innerHTML = shown.map(e => `<li class="mb-save-item${e.id === currentSaveId ? ' is-current' : ''}">
+        <span class="mb-save-name" title="${escapeHtml(e.name)}">${escapeHtml(e.name)}</span>
+        <span class="mb-save-meta num">${escapeHtml(saveMeta(e))}</span>
+        <button type="button" class="button button--sm" data-save-load="${escapeHtml(e.id)}">${escapeHtml(t('mbSaveLoad'))}</button>
+        <button type="button" class="icon-button" data-save-del="${escapeHtml(e.id)}" aria-label="${escapeHtml(fmt(t('mbSaveDeleteAria'), { name: e.name }))}" title="${escapeHtml(t('mbSaveDelete'))}"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-close.svg#icon-close"></use></svg></button>
+      </li>`).join('');
+  }
+  async function saveCurrent() {
+    const input = document.getElementById('mbSaveName');
+    const s = saveSummary();
+    let name = input.value.trim();
+    if (!name) name = fmt(t('mbSaveDefaultName'), { n: s.wheels, z: s.teeth || '?' });
+    const list = loadSaves();
+    const same = list.find(e => e.name === name);
+    if (same) {
+      const ok = await confirmDialog({
+        title: t('mbSaveOverwriteTitle'),
+        message: fmt(t('mbSaveOverwriteMsg'), { name }),
+        confirmLabel: t('mbSaveOverwriteOk'),
+        cancelLabel: t('cancel'),
+        tone: 'primary'
+      });
+      if (!ok) return;
+    }
+    const entry = {
+      id: same ? same.id : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      name, savedAt: Date.now(), summary: s, state: clone(state)
+    };
+    const next = same ? list.map(e => (e.id === same.id ? entry : e)) : [...list, entry];
+    if (!writeSaves(next)) return;
+    currentSaveId = entry.id;
+    input.value = '';
+    renderSaves();
+    toast(fmt(t(same ? 'mbSaveUpdated' : 'mbSaveDone'), { name }));
+  }
+  function loadSave(id) {
+    const e = loadSaves().find(x => x.id === id);
+    if (!e) return;
+    state = normalize(clone(e.state));
+    currentSaveId = e.id;
+    selected = -1;
+    expanded = -1;
+    renderStatic();
+    document.getElementById('mbBeltType').value = state.beltType;
+    renderList();
+    view.fitted = false;
+    update();
+    renderSaves();
+    toast(fmt(t('mbSaveLoaded'), { name: e.name }));
+  }
+  async function deleteSave(id) {
+    const list = loadSaves();
+    const e = list.find(x => x.id === id);
+    if (!e) return;
+    const ok = await confirmDialog({
+      title: t('mbSaveDeleteTitle'),
+      message: fmt(t('mbSaveDeleteMsg'), { name: e.name }),
+      confirmLabel: t('mbSaveDelete'),
+      cancelLabel: t('cancel'),
+      tone: 'danger'
+    });
+    if (!ok) return;
+    if (!writeSaves(list.filter(x => x.id !== id))) return;
+    if (currentSaveId === id) currentSaveId = '';
+    renderSaves();
+  }
+  function exportSaves() {
+    const list = loadSaves();
+    if (!list.length) { toast(t('mbSaveEmpty')); return; }
+    const blob = new Blob([JSON.stringify({ app: 'frc8725-belt', version: 1, saves: list }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `frc8725-belt-configs-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  async function importSaves(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      const incoming = (Array.isArray(data) ? data : data && data.saves) || [];
+      const good = incoming.filter(validSave);
+      if (!good.length) { toast(t('mbSaveImportBad')); return; }
+      const list = loadSaves();
+      const ids = new Set(list.map(e => e.id));
+      let added = 0;
+      good.forEach(e => {
+        const entry = { ...e, id: e.id && !ids.has(e.id) ? String(e.id) : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` };
+        if (list.some(x => x.name === entry.name && JSON.stringify(x.state) === JSON.stringify(entry.state))) return;
+        ids.add(entry.id);
+        list.push(entry);
+        added++;
+      });
+      if (!writeSaves(list)) return;
+      renderSaves();
+      toast(added ? fmt(t('mbSaveImported'), { n: added }) : t('mbSaveImportNone'));
+    } catch (_) { toast(t('mbSaveImportBad')); }
+  }
+  document.getElementById('mbSaveBtn').addEventListener('click', saveCurrent);
+  document.getElementById('mbSaveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } });
+  document.getElementById('mbSaveSearch').addEventListener('input', renderSaves);
+  document.getElementById('mbSaveList').addEventListener('click', e => {
+    const l = e.target.closest('[data-save-load]');
+    if (l) { loadSave(l.dataset.saveLoad); return; }
+    const d = e.target.closest('[data-save-del]');
+    if (d) deleteSave(d.dataset.saveDel);
+  });
+  document.getElementById('mbSaveExport').addEventListener('click', exportSaves);
+  document.getElementById('mbSaveImport').addEventListener('click', () => document.getElementById('mbSaveFile').click());
+  document.getElementById('mbSaveFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) importSaves(f);
+  });
 
   // ---------------------------------------------------------------
   // 單位（內部一律 mm）
@@ -811,14 +981,52 @@ export function createMultiBelt({ t, toast }) {
 
   function setText(id, txt) { const el = document.getElementById(id); if (el) el.textContent = txt; }
 
+  // 上排主格：只顯示「應變變因」（使用者輸入的目標不重複顯示）
+  function centerPair() {
+    const n = state.wheels.length;
+    const k = K().idx;
+    if (T().mode === 'teeth' && k >= 0 && k < n) {
+      let r = K().ref;
+      if (!(r >= 0 && r < n) || r === k) r = k === 0 ? 1 : 0;
+      return [r, k];
+    }
+    return [T().a, T().b];
+  }
+  function renderMainTile(L) {
+    const TU = t('mbTeethUnit');
+    const lab = document.getElementById('mbStatMainLabel');
+    const tag = document.getElementById('mbStatMainTag');
+    if (T().mode === 'center') {
+      lab.textContent = t('mbStatBeltOut');
+      tag.textContent = 'BELT';
+      const up = sol.teethUp, down = sol.teethDown;
+      setText('mbResMain', up === down ? `${up} ${TU}` : `${down} / ${up} ${TU}`);
+      setText('mbResMainNote', up === down ? t('mbTensionOkShort')
+        : fmt(t('mbBeltOutNote'), { x: sol.teethExact.toFixed(2), d: fmtLen(L - down * HTD5M.pitch), u: fmtLen(up * HTD5M.pitch - L) }));
+      return;
+    }
+    lab.textContent = t('mbStatCenterOut');
+    tag.textContent = 'C-C';
+    const [ia, ib] = centerPair();
+    const A = state.wheels[ia], B = state.wheels[ib];
+    if (!A || !B || ia === ib) { setText('mbResMain', '--'); setText('mbResMainNote', ''); return; }
+    setText('mbResMain', fmtLen(Math.hypot(B.x - A.x, B.y - A.y)));
+    const pair = `${t('mbWheel')} ${ia + 1} ↔ ${t('mbWheel')} ${ib + 1}`;
+    if (T().teeth > 0) {
+      const d = L - targetLen();
+      const st = Math.abs(d) <= 0.05 ? t('mbTensionOkShort') : fmt(t('mbOffBy'), { d: (d > 0 ? '+' : '') + fmtLen(d) });
+      setText('mbResMainNote', `${pair} · ${st}`);
+    } else setText('mbResMainNote', pair);
+  }
+
   function renderResults() {
     const badge = document.getElementById('mbStatusBadge');
     if (!sol.valid) {
       const msg = sol.error === 'overlap'
         ? fmt(t('mbErrOverlap'), { a: Math.min(...sol.pair) + 1, b: Math.max(...sol.pair) + 1 })
         : t('mbErrFew');
-      ['mbResLen', 'mbResUp', 'mbResDown', 'mbResMesh'].forEach(id => setText(id, '--'));
-      ['mbResLenNote', 'mbResUpNote', 'mbResDownNote', 'mbResMeshNote'].forEach(id => setText(id, ''));
+      ['mbResMain', 'mbResLen', 'mbResMesh'].forEach(id => setText(id, '--'));
+      ['mbResMainNote', 'mbResLenNote', 'mbResMeshNote'].forEach(id => setText(id, ''));
       warnEl.innerHTML = `<div class="callout callout--danger mb-warn">${msg}</div>`;
       tableEl.innerHTML = '';
       badge.className = 'badge badge--danger';
@@ -833,20 +1041,7 @@ export function createMultiBelt({ t, toast }) {
     const TU = t('mbTeethUnit');
     setText('mbResLen', fmtLen(L));
     setText('mbResLenNote', `${sol.teethExact.toFixed(2)} ${TU}`);
-    const up = sol.teethUp, down = sol.teethDown;
-    if (T().mode === 'teeth' && T().teeth > 0) {
-      const d = L - targetLen();
-      setText('mbResUp', `${T().teeth} ${TU} · ${fmtLen(targetLen())}`);
-      setText('mbResUpNote', Math.abs(d) <= 0.05 ? t('mbTensionOkShort') : fmt(t('mbOffBy'), { d: (d > 0 ? '+' : '') + fmtLen(d) }));
-    } else {
-      setText('mbResUp', up === down ? `${up} ${TU}` : `${up} / ${down} ${TU}`);
-      setText('mbResUpNote', up === down ? t('mbTensionOkShort') : `+${fmtLen(up * HTD5M.pitch - L)} / ${fmtLen(down * HTD5M.pitch - L)}`);
-    }
-    const A = state.wheels[T().a], B = state.wheels[T().b];
-    if (A && B && T().a !== T().b) {
-      setText('mbResDown', fmtLen(Math.hypot(B.x - A.x, B.y - A.y)));
-      setText('mbResDownNote', `${t('mbWheel')} ${T().a + 1} ↔ ${t('mbWheel')} ${T().b + 1}`);
-    } else { setText('mbResDown', '--'); setText('mbResDownNote', ''); }
+    renderMainTile(L);
 
     let minMesh = null, minIdx = -1;
     sol.wheels.forEach((r, i) => {
