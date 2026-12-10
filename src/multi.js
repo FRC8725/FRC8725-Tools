@@ -150,6 +150,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   const tableEl = document.getElementById('mbResultTable');
   const warnEl = document.getElementById('mbWarnings');
 
+  let orderHint = null; // 自動繞行順序的遲滯（見 solve）
   let state = normalize(load() || clone(PRESETS.two));
   stateReady = true;
   const hist = { stack: [], ptr: -1, timer: 0, restoring: false, typing: false };
@@ -429,7 +430,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     };
     const fixTension = () => {
       remap(v => (v === i ? -1 : (v > i ? v - 1 : v)));
-      state = normalize(state);
+      state = normalize(state); orderHint = null;
     };
     const swapT = (a, b) => remap(v => (v === a ? b : (v === b ? a : v)));
     if (btn.dataset.act === 'up' && i > 0) { [ws[i - 1], ws[i]] = [ws[i], ws[i - 1]]; swapT(i, i - 1); }
@@ -513,7 +514,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       raw.wheels.forEach(w => { w.x *= k; w.y *= k; if (w.kind === 'idler') { w.od = +(w.od * k).toFixed(1); w.side = w.side === 'outside' ? 'outside' : 'inside'; } });
       if (raw.target && raw.target.center) raw.target.center *= k;
     }
-    state = normalize(raw);
+    state = normalize(raw); orderHint = null;
     state.unit = unit;
     currentSaveId = '';
     renderSaves();
@@ -664,7 +665,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function loadSave(id) {
     const e = loadSaves().find(x => x.id === id);
     if (!e) return;
-    state = normalize(clone(e.state));
+    state = normalize(clone(e.state)); orderHint = null;
     currentSaveId = e.id;
     selected = -1;
     expanded = -1;
@@ -1129,7 +1130,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     clearTimeout(hist.timer);
     hist.ptr = ptr;
     hist.restoring = true;
-    state = normalize(JSON.parse(hist.stack[ptr]));
+    state = normalize(JSON.parse(hist.stack[ptr])); orderHint = null;
     selected = -1;
     renderStatic();
     renderList();
@@ -1140,7 +1141,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function undo() { clearTimeout(hist.timer); recordNow(); restore(hist.ptr - 1); }
   function redo() { restore(hist.ptr + 1); }
   document.getElementById('mbUndo').addEventListener('click', undo);
-  warnEl.addEventListener('click', e => { if (e.target.closest('[data-autofix]')) autoFix(); });
+  warnEl.addEventListener('click', e => {
+    if (e.target.closest('[data-autofix]')) autoFix();
+    else if (e.target.closest('[data-reorder]')) { orderHint = null; update(); toast(t('mbReordered')); }
+  });
   document.getElementById('mbAutoFix').addEventListener('click', autoFix);
   document.getElementById('mbRedo').addEventListener('click', redo);
 
@@ -1237,7 +1241,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         : t('mbErrFew');
       ['mbResMain', 'mbResLen', 'mbResMesh'].forEach(id => setText(id, '--'));
       ['mbResMainNote', 'mbResLenNote', 'mbResMeshNote'].forEach(id => setText(id, ''));
-      warnEl.innerHTML = `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button><span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div><div class="callout callout--danger mb-warn">${msg}</div>`;
+      warnEl.innerHTML = `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button>${sol && sol.autoDiffers ? `<button type="button" class="button button--sm" data-reorder title="${escapeHtml(t('mbReorderHint'))}">${escapeHtml(t('mbReorder'))}</button>` : ''}<span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div><div class="callout callout--danger mb-warn">${msg}</div>`;
       syncFixButtons();
       tableEl.innerHTML = '';
       badge.className = 'badge badge--danger';
@@ -1303,7 +1307,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         .map(x => `<div class="callout callout--${x.level} mb-warn">${x.level === 'danger' ? '<strong>' + t('mbErrorLabel') + '</strong>' : ''}${x.text}</div>`).join('')
       : `<div class="callout callout--success mb-warn">${t('mbAllGood')}</div>`;
     if (needsFix()) {
-      warnEl.insertAdjacentHTML('afterbegin', `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button><span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div>`);
+      warnEl.insertAdjacentHTML('afterbegin', `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button>${sol && sol.autoDiffers ? `<button type="button" class="button button--sm" data-reorder title="${escapeHtml(t('mbReorderHint'))}">${escapeHtml(t('mbReorder'))}</button>` : ''}<span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div>`);
     }
     if (fixNote && fixNote.key === JSON.stringify(state.wheels)) {
       warnEl.insertAdjacentHTML('afterbegin', `<div class="callout callout--${fixNote.ok ? 'success' : (fixNote.ok === null ? 'warning' : 'info')} mb-warn">${escapeHtml(fixNote.text)}</div>`);
@@ -1317,11 +1321,27 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   }
 
   // 依目前設定求解；自動排序時先決定繞行順序，再把結果對應回清單編號
+  // 自動繞行順序的遲滯：只要「哪些輪子在皮帶上」沒變、而且上一次的順序現在還是可行（不交叉、不反折），
+  // 就沿用上一次的順序，避免拖動幾 mm 皮帶路徑就整個翻到另一邊。
+  function hintUsable(ws0, auto) {
+    if (!orderHint || orderHint.n !== ws0.length) return null;
+    const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+    if (!sameSet(orderHint.order, auto.order) || !sameSet(orderHint.excluded, auto.excluded)) return null;
+    if (orderHint.order.every((x, k) => x === auto.order[k])) return null;
+    const r = solveMultiBelt(orderHint.order.map(i => ws0[i]), BT(), SPEC(), { ccw: true });
+    if (!r.valid || r.crossed || r.warnings.some(w => w.code === 'wrapSuspicious' || w.code === 'noContact')) return null;
+    return r;
+  }
   function solve(ws0 = state.wheels, fast = false) {
-    let order, excluded = [], excludedOutside = [];
-    if (state.autoOrder) ({ order, excluded, excludedOutside } = autoOrder(ws0, BT(), SPEC()));
-    else order = ws0.map((_, i) => i);
-    const raw = solveMultiBelt(order.map(i => ws0[i]), BT(), SPEC(), { ccw: state.autoOrder });
+    let order, excluded = [], excludedOutside = [], raw = null;
+    if (state.autoOrder) {
+      const auto = autoOrder(ws0, BT(), SPEC());
+      ({ order, excluded, excludedOutside } = auto);
+      const hinted = hintUsable(ws0, auto);
+      if (hinted) { order = orderHint.order.slice(); raw = hinted; raw.autoDiffers = true; }
+      if (ws0 === state.wheels) orderHint = { n: ws0.length, order: order.slice(), excluded: excluded.slice() };
+    } else order = ws0.map((_, i) => i);
+    if (!raw) raw = solveMultiBelt(order.map(i => ws0[i]), BT(), SPEC(), { ccw: state.autoOrder });
     const map = k => order[k];
     raw.order = order;
     raw.excluded = excluded;
@@ -2183,7 +2203,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     isChain() { return state.beltType === 'chain25' || state.beltType === 'chain35'; },
     applyShared(d) {
       if (!validSetup(d)) return false;
-      state = normalize(clone(d));
+      state = normalize(clone(d)); orderHint = null;
       currentSaveId = '';
       selected = -1; expanded = -1;
       if (active) { renderStatic(); renderList(); view.fitted = false; update(); }
