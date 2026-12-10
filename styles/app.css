@@ -59,7 +59,7 @@
 .stat-tile { min-width: 0; }
 .stat-tile .stat-value { font-size: 22px; }
 .stat-tile--highlight { border-color: var(--color-primary-border); }
-.stat-tile--highlight .stat-value { color: var(--color-primary); }
+.stat-tile--highlight .stat-value { color: var(--color-primary-text); }
 .stat-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .stat-head .stat-label { min-width: 0; overflow-wrap: anywhere; }
 .stat-body { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--space-2); min-width: 0; }
@@ -151,7 +151,7 @@
   border-top: 1px solid var(--color-border-soft);
 }
 .range-slider { width: 100%; min-height: 32px; accent-color: var(--color-primary); cursor: pointer; }
-.text-primary-strong { color: var(--color-primary); }
+.text-primary-strong { color: var(--color-primary-text); }
 
 /* 惰輪 / 齒輪設定卡 */
 #idlerList, #gearItemList { display: grid; gap: var(--space-2); }
@@ -171,7 +171,7 @@
 }
 .idler-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .idler-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700; }
-.idler-panel.active .idler-name { color: var(--color-primary); }
+.idler-panel.active .idler-name { color: var(--color-primary-text); }
 .rel-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -187,7 +187,7 @@
 .rel-block:first-child { padding-right: var(--space-2); border-right: 1px solid var(--color-border-soft); }
 .rel-heading { color: var(--color-text-muted); font-weight: 600; }
 .rel-coord { color: var(--color-text-muted); }
-.rel-c { color: var(--color-primary); font-weight: 600; }
+.rel-c { color: var(--color-primary-text); font-weight: 600; }
 
 /* -------------------------------------------------------------
    3. 畫布與浮動資訊列
@@ -277,7 +277,7 @@
 }
 .ratio-result-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
 .ratio-result-label { color: var(--color-text-muted); font-size: 12px; font-weight: 700; }
-.ratio-result-main { margin-bottom: var(--space-1); color: var(--color-primary); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ratio-result-main { margin-bottom: var(--space-1); color: var(--color-primary-text); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ratio-result-sub {
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
@@ -313,7 +313,7 @@
   gap: var(--space-2);
   padding-bottom: var(--space-1);
   border-bottom: 1px solid var(--color-border-soft);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -332,7 +332,7 @@
   border-radius: var(--radius-sm);
 }
 .counter-hero-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
-.counter-big-num { color: var(--color-primary); font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.counter-big-num { color: var(--color-primary-text); font-size: 32px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .counter-big-unit { margin-left: var(--space-1); color: var(--color-text-muted); font-size: 14px; font-weight: 600; }
 .counter-spec-grid {
   display: grid;
@@ -405,7 +405,7 @@
 }
 .verify-thumb { width: 48px; height: 48px; }
 .verify-info { display: grid; gap: 2px; min-width: 0; }
-.verify-teeth-val { color: var(--color-primary); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.verify-teeth-val { color: var(--color-primary-text); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .verify-sub-desc { color: var(--color-text-muted); font-size: 12px; line-height: 1.4; }
 .verify-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 
@@ -515,6 +515,24 @@
   font-weight: 600;
 }
 .mb-canvas-error[hidden] { display: none; }
+.mb-improve-pop {
+  position: absolute;
+  top: 64px;
+  left: var(--space-3);
+  z-index: 12;
+  width: min(380px, calc(100% - 2 * var(--space-3)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px var(--color-backdrop);
+  white-space: normal;
+}
+.mb-improve-pop[hidden] { display: none; }
+.mb-improve-pop-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
 .multi-view.is-pane-collapsed .workbench { grid-template-columns: minmax(0, 1fr); }
 .multi-view.is-pane-collapsed .form-pane { display: none; }
 @media (max-width: 768px) {
@@ -552,7 +570,7 @@
 .mb-save-empty { margin: var(--space-2) 0 0; }
 .mb-save-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 
-.mb-lock.is-locked { color: var(--color-primary); }
+.mb-lock.is-locked { color: var(--color-primary-text); }
 .mb-lock svg { fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* 桌面滑鼠：側欄滑過才浮出（不推擠內容；收起時只裁切寬度，不改版面，避免點擊時位置跳動） */
@@ -589,6 +607,7 @@
   .multi-view .workbench { display: flex; flex-direction: column; }
   .multi-view .canvas-pane { order: -1; border-bottom: 1px solid var(--color-border-soft); }
   .mb-canvas-error { position: static; margin: var(--space-2) var(--space-3) 0; }
+  .mb-improve-pop { top: 56px; left: var(--space-2); width: calc(100% - 2 * var(--space-2)); }
   #mbPaneToggle { display: none; }
   .mb-wheel-toggle { min-height: 44px; }
   .canvas-hud-row { left: var(--space-2); right: var(--space-2); top: var(--space-2); }
@@ -685,7 +704,7 @@
 .home-hero-logo { width: 120px; height: 120px; flex: 0 0 120px; border-radius: 24px; background: var(--color-white); padding: 8px; }
 .home-hero-copy { display: grid; gap: var(--space-2); max-width: 72ch; }
 .home-hero-copy h2 { font-size: 28px; line-height: 36px; }
-.home-kicker { font-size: 13px; font-weight: 600; color: var(--color-primary); }
+.home-kicker { font-size: 13px; font-weight: 600; color: var(--color-primary-text); }
 .home-lead { font-size: 15px; line-height: 1.6; }
 .home-facts-title { font-size: 14px; margin: var(--space-2) 0 0; }
 .home-facts { margin: 0; padding-left: var(--space-4); font-size: 13px; line-height: 1.6; color: var(--color-text-muted); }

@@ -1147,16 +1147,51 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     else if (e.target.closest('[data-improve-toggle]')) { improveOpen = !improveOpen; renderResults(); warnEl.querySelector('[data-improve-toggle]')?.focus(); }
     else if (e.target.closest('[data-reorder]')) { orderHint = null; update(); toast(t('mbReordered')); }
   });
-  // 畫布上的按鈕：有錯誤就直接修；只有提醒時打開「改善提醒」說明（裡面的「一鍵修改」才會改）
+  // 畫布上的按鈕：有錯誤就直接修；只有提醒時在按鈕下方彈出「改善提醒」面板（裡面的「一鍵修改」才會改）
+  function popEl() { return document.getElementById('mbImprovePop'); }
+  function renderImprovePop() {
+    const ft = fixTargets();
+    const list = ft.tips.map(x => `<li><span>${escapeHtml(x.text)}</span>${x.tip ? `<span class="mb-note">${escapeHtml(x.tip)}</span>` : ''}</li>`).join('');
+    popEl().innerHTML = `<div class="mb-improve-pop-head"><span id="mbImprovePopTitle">${escapeHtml(fmt(t('mbImproveCount'), { n: ft.tips.length }))}</span>`
+      + `<button type="button" class="icon-button" data-pop-close aria-label="${escapeHtml(t('codeShowClose'))}" title="${escapeHtml(t('codeShowClose'))}"><svg aria-hidden="true" viewBox="0 0 24 24" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`
+      + `<ul class="mb-improve-list">${list}</ul>`
+      + `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix data-improve-apply>${escapeHtml(t('mbImproveApply'))}</button><span class="mb-note">${escapeHtml(t('mbImproveHint'))}</span></div>`;
+  }
+  function placeImprovePop() {
+    const btn = document.getElementById('mbAutoFix');
+    const pane = popEl().offsetParent;
+    if (!btn || !pane) return;
+    const br = btn.getBoundingClientRect(), pr = pane.getBoundingClientRect();
+    const w = popEl().offsetWidth;
+    const left = Math.max(8, Math.min(br.left - pr.left, pr.width - w - 8));
+    popEl().style.left = left + 'px';
+    popEl().style.top = (br.bottom - pr.top + 8) + 'px';
+  }
+  function setImprovePop(open) {
+    improvePopOpen = open && !!sol && needsFix() && !fixTargets().danger;
+    if (improvePopOpen) { renderImprovePop(); popEl().hidden = false; placeImprovePop(); }
+    else popEl().hidden = true;
+    document.getElementById('mbAutoFix').setAttribute('aria-expanded', String(improvePopOpen));
+  }
   document.getElementById('mbAutoFix').addEventListener('click', () => {
     if (!fixing && sol && needsFix() && !fixTargets().danger) {
-      improveOpen = true; renderResults();
-      const tg = warnEl.querySelector('[data-improve-toggle]');
-      if (tg) { tg.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); tg.focus({ preventScroll: true }); }
+      setImprovePop(!improvePopOpen);
+      if (improvePopOpen) popEl().querySelector('[data-improve-apply]')?.focus();
       return;
     }
     autoFix();
   });
+  popEl().addEventListener('click', e => {
+    if (e.target.closest('[data-pop-close]')) { setImprovePop(false); document.getElementById('mbAutoFix').focus(); }
+    else if (e.target.closest('[data-improve-apply]')) autoFix();
+  });
+  document.addEventListener('pointerdown', e => {
+    if (improvePopOpen && !popEl().contains(e.target) && !e.target.closest('#mbAutoFix')) setImprovePop(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && improvePopOpen) { setImprovePop(false); document.getElementById('mbAutoFix').focus(); }
+  });
+  window.addEventListener('resize', () => { if (improvePopOpen) placeImprovePop(); });
   document.getElementById('mbRedo').addEventListener('click', redo);
 
   // 全部展開／收起、左側面板收起
@@ -1421,13 +1456,14 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     let move = 0;
     ws.forEach((w, i) => { if (i < origin.length) move += Math.hypot(w.x - origin[i].x, w.y - origin[i].y); });
     // errBad：不算長度誤差的「錯誤」分數（0 附近 = 沒有干涉、嚙合等錯誤）
-    return { total: bad + move * fixMoveW, bad, errBad: bad - lenBad, move, sol: s };
+    // 加惰輪階段先不管長度（之後由張緊收尾處理），只看錯誤＋移動量
+    return { total: (fixIgnoreLen ? bad - lenBad : bad) + move * fixMoveW, bad, errBad: bad - lenBad, move, sol: s };
   }
 
   // 完美張緊收尾：錯誤都解掉之後，沿某個方向移動一個沒固定的輪子，讓皮帶長剛好 = 目標齒數 × 節距，
   // 而且移動後仍然沒有錯誤。張緊輪優先（沿它設定的方向），再試其他可動輪與新加的惰輪的 16 個方向＋長度梯度方向。
   // 目前齒數做不到時，依序試 ±1、±2、±3 齒，回傳實際用的齒數。
-  async function tensionPolish(ws, movable, origin, deadline) {
+  async function tensionPolish(ws, movable, origin, deadline, allowNear = false) {
     if (T().mode !== 'teeth' || !(T().teeth > 0) || !movable.length) return null;
     const pitch = SPEC().pitch;
     const lenAt = (tws, k, x, y) => {
@@ -1475,8 +1511,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
                 const tws = clone(ws);
                 tws[k].x = +(x0 + dx * tt2).toFixed(3); tws[k].y = +(y0 + dy * tt2).toFixed(3);
                 const sc = fixScore(tws, origin, Lt);
-                if (sc.errBad <= 0.5 && sc.sol.valid && Math.abs(sc.sol.totalLen - Lt) < 0.01 && (!pick || sc.move < pick.sc.move)) pick = { sc, tws, n };
-                break;
+                const good = sc.errBad <= 0.5 && sc.sol.valid && Math.abs(sc.sol.totalLen - Lt) < 0.01;
+                if (good && (!pick || sc.move < pick.sc.move)) pick = { sc, tws, n };
+                if (good) break;
+                // 這個位置長度對但有錯誤（例如嚙合又不夠）：繼續往更遠找下一個剛好的位置
               }
               pt = tt; pg = g;
             }
@@ -1494,6 +1532,21 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       if (pick) return pick;
       await new Promise(r => setTimeout(r, 0));
       if (performance.now() > deadline || cancelled()) break;
+    }
+    // 新加了惰輪時皮帶一定會變長，原本的齒數常常做不到：改找「現在長度附近」的齒數
+    if (allowNear && performance.now() < deadline && !cancelled()) {
+      const s0 = solve(ws, true);
+      if (s0.valid) {
+        const nc = Math.round(s0.totalLen / pitch);
+        for (const dn of [0, 1, -1, 2, -2, 3, -3]) {
+          const n = nc + dn;
+          if (n < 20 || Math.abs(n - n0) <= 3) continue;
+          const pick = tryTeeth(n);
+          if (pick) return pick;
+          await new Promise(r => setTimeout(r, 0));
+          if (performance.now() > deadline || cancelled()) break;
+        }
+      }
     }
     return null;
   }
@@ -1535,8 +1588,47 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   }
 
   // 新增惰輪的候選位置：每段皮帶的 1/4、1/2、3/4 處，往外推（外側惰輪壓皮帶背）或往外繞（內側惰輪）
-  function idlerCandidates(ws, s) {
+  // 有問題的輪子（嚙合不足、沒碰到皮帶）：在它前後兩段皮帶上、靠近切點的地方放惰輪，
+  // 把皮帶往它身上壓或繞，增加包覆角。兩個法線方向、內外側、多種壓入深度都試，交給評分挑。
+  function problemWheels(ws, s) {
+    const mm = SPEC().minMesh, out = new Set();
+    s.wheels.forEach((r, i) => {
+      const w = ws[i];
+      if (!r || w.kind !== 'pulley' || (r.contact && r.contact !== 'teeth')) return;
+      if (r.excluded || (w.teeth * r.wrap) / (Math.PI * 2) < mm + 0.3) out.add(i);
+    });
+    s.warnings.forEach(w => { if ((w.code === 'notOnBelt' || w.code === 'noContact' || w.code === 'lowMesh') && Number.isInteger(w.index)) out.add(w.index); });
+    return [...out];
+  }
+  function targetedIdlers(ws, s) {
     const out = [];
+    if (!s || !s.valid) return out;
+    const probs = problemWheels(ws, s);
+    for (const k of probs) {
+      for (const seg of s.segs) {
+        const atStart = seg.from === k, atEnd = seg.to === k;
+        if (!atStart && !atEnd) continue;
+        const ux = (seg.p2.x - seg.p1.x) / (seg.len || 1), uy = (seg.p2.y - seg.p1.y) / (seg.len || 1);
+        const base = atStart ? seg.p1 : seg.p2, dir = atStart ? 1 : -1;
+        for (const d of [10, 20, 35, 55, 85, 130]) {
+          if (d > seg.len - 4) break;
+          const px = base.x + ux * d * dir, py = base.y + uy * d * dir;
+          for (const sg of [1, -1]) {
+            const nx = -uy * sg, ny = ux * sg;
+            for (const side of ['outside', 'inside']) {
+              const w = { kind: 'idler', od: 22, teeth: 18, side, x: 0, y: 0, added: true };
+              const r = effectiveRadius(w, BT(), SPEC());
+              const offs = side === 'outside' ? [r - 4, r - 10, r - 18, r - 28] : [r + 4, r + 14, r + 28];
+              for (const off of offs) out.push({ ...w, x: +(px + nx * off).toFixed(2), y: +(py + ny * off).toFixed(2) });
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+  function idlerCandidates(ws, s) {
+    const out = targetedIdlers(ws, s);
     if (!s || !s.valid) return out;
     const cx = ws.reduce((a, w) => a + w.x, 0) / ws.length, cy = ws.reduce((a, w) => a + w.y, 0) / ws.length;
     for (const seg of s.segs) {
@@ -1559,6 +1651,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   }
 
   let fixing = false, fixNote = null, fixCancel = false, improveOpen = false;
+  var improvePopOpen = false; // var：初始化前就可能被 syncFixButtons 讀到
+  let fixIgnoreLen = false;
   let fixMoveW = 0.4; // 移動距離的權重；只有提醒時加重，優先小幅移動
   let fixSnapLen = -1;
   const cancelled = () => fixCancel || (fixing && state.wheels.length !== fixSnapLen);
@@ -1583,8 +1677,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       const warnOnly = !targets.danger;
       fixMoveW = warnOnly ? 3 : 0.4; // 只有提醒：移動距離權重加大，寧可小改
       const t0 = performance.now();
-      const deadline = t0 + 6000;       // 移動與加惰輪
-      const hardDeadline = t0 + 8000;   // 含完美張緊收尾，總共 8 秒
+      const deadline = t0 + 9000;       // 移動與加惰輪
+      const hardDeadline = t0 + 12000;  // 含完美張緊收尾，總共 12 秒
       // 第一輪：只移動現有輪子。兩種起點取比較好的：
       // (a) 從原位置做多尺度搜尋；(b) 先找「只動一個輪子、沿某方向直線移動」的最佳位置，再細修
       let best = null, bestWs = clone(snap);
@@ -1615,32 +1709,64 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       } else {
         best = fixScore(bestWs, origin);
       }
-      // 還沒解決：試著加惰輪（最多 2 個）
+      // 還沒解決：試著加惰輪（最多 MAX_ADD 個）。一次加一個；單獨一個沒幫助時，再試「兩個一組」。
       let added = 0;
-      while (best.bad > 0.5 && added < 2 && bestWs.length < MAX_WHEELS && performance.now() < deadline) {
-        const cands = idlerCandidates(bestWs, best.sol.valid ? best.sol : solve(bestWs, true));
-        if (!cands.length) break;
-        // 先粗評估，取前 3 名再細修
-        const ranked = cands.filter(() => performance.now() < deadline && !cancelled()).map(c => { const tws = bestWs.concat([c]); return { c, sc: fixScore(tws, origin).total + 150 * (added + 1) }; })
-          .sort((a, b) => a.sc - b.sc).slice(0, 3);
+      const MAX_ADD = 4;
+      if (best.errBad > 0.5) { fixIgnoreLen = true; best = fixScore(bestWs, origin); }
+      const rankCands = (ws, s, k) => {
+        const cands = idlerCandidates(ws, s);
+        const out = [];
+        for (const c of cands) {
+          if (performance.now() > deadline || cancelled()) break;
+          const q = fixScore(ws.concat([c]), origin);
+          out.push({ c, sc: q.errBad + q.move * fixMoveW }); // 長度留給最後的張緊收尾處理
+        }
+        return out.sort((a, b) => a.sc - b.sc).slice(0, k);
+      };
+      const refine = async (tws, budget) => {
+        const mv = movable0.concat(tws.map((_, i) => i).filter(i => i >= origin.length)); // 包含先前新增的惰輪
+        return patternSearch(tws, mv, origin, Math.min(deadline, performance.now() + budget), [16, 8, 4, 2, 1, 0.5, 0.25, 0.1, 0.03]);
+      };
+      while (best.errBad > 0.5 && added < MAX_ADD && bestWs.length < MAX_WHEELS && performance.now() < deadline && !cancelled()) {
+        const curSol = best.sol.valid ? best.sol : solve(bestWs, true);
+        const ranked = rankCands(bestWs, curSol, 4);
+        if (!ranked.length) break;
         let round = null;
         for (const { c } of ranked) {
           const tws = clone(bestWs).concat([clone(c)]);
-          const mv = movable0.concat(tws.map((_, i) => i).filter(i => i >= origin.length)); // 包含先前新增的惰輪
-          const sc = await patternSearch(tws, mv, origin, Math.min(deadline, performance.now() + 1800), [16, 8, 4, 2, 1, 0.5, 0.25, 0.1, 0.03]);
-          const tot = sc.total + 150 * (added + 1);
-          if (!round || tot < round.tot) round = { tot, sc, tws };
-          if (sc.bad <= 0.5) break;
+          const sc = await refine(tws, 1500);
+          const tot = sc.errBad + sc.move * fixMoveW + 150 * (added + 1);
+          if (!round || tot < round.tot) round = { tot, sc, tws, n: 1 };
+          if (sc.errBad <= 0.5) break;
         }
-        if (!round || round.sc.bad >= best.bad - 1) break;
-        best = round.sc; bestWs = round.tws; added++;
+        // 單獨一個惰輪改善不夠：兩個一組（第一個取前幾名，第二個依加了第一個之後的皮帶路徑再找）
+        if ((!round || round.sc.errBad >= best.errBad - 0.5) && added + 2 <= MAX_ADD && bestWs.length + 2 <= MAX_WHEELS) {
+          for (const { c } of ranked.slice(0, 3)) {
+            if (performance.now() > deadline || cancelled()) break;
+            const ws1 = bestWs.concat([clone(c)]);
+            const s1 = solve(ws1, true);
+            if (!s1.valid) continue;
+            for (const { c: c2 } of rankCands(ws1, s1, 2)) {
+              const tws = clone(ws1).concat([clone(c2)]);
+              const sc = await refine(tws, 1200);
+              const tot = sc.errBad + sc.move * fixMoveW + 150 * (added + 2);
+              if (!round || sc.errBad < round.sc.errBad - 0.5 || (sc.errBad <= round.sc.errBad + 0.5 && tot < round.tot)) round = { tot, sc, tws, n: 2 };
+              if (sc.errBad <= 0.5) break;
+            }
+            if (round && round.sc.errBad <= 0.5) break;
+          }
+        }
+        if (!round || round.sc.errBad >= best.errBad - 0.5) break;
+        best = round.sc; bestWs = round.tws; added += round.n;
       }
+      fixIgnoreLen = false;
+      best = fixScore(bestWs, origin);
       if (cancelled()) { toast(t('mbFixCancelled')); return; }
       // 收尾：錯誤解掉後一定要同時達成完美張緊（皮帶長 = 齒數 × 節距）
       let tensionNote = '';
       if (T().mode === 'teeth' && T().teeth > 0 && best.errBad <= 0.5) {
         const mv = movable0.concat(bestWs.map((_, i) => i).filter(i => i >= origin.length));
-        const tp = await tensionPolish(bestWs, mv, origin, Math.max(hardDeadline, performance.now() + 800));
+        const tp = await tensionPolish(bestWs, mv, origin, Math.max(hardDeadline, performance.now() + 800), added > 0);
         if (tp) {
           bestWs = tp.tws;
           best = tp.sc;
@@ -1683,6 +1809,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       fixing = false;
       document.querySelectorAll('[data-autofix]').forEach(b => { b.title = ''; });
       fixMoveW = 0.4;
+      fixIgnoreLen = false;
       syncFixButtons();
     }
   }
@@ -1717,11 +1844,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     const list = ft.tips.map(x => `<li><span>${escapeHtml(x.text)}</span>${x.tip ? `<span class="mb-note">${escapeHtml(x.tip)}</span>` : ''}</li>`).join('');
     return `<div class="mb-improve"><div class="mb-fix-row"><button type="button" class="button button--sm" data-improve-toggle aria-expanded="${improveOpen}" aria-controls="mbImproveBody">${escapeHtml(fmt(t('mbImproveCount'), { n: ft.tips.length }))}</button>${reorder}</div>`
       + `<div class="mb-improve-body" id="mbImproveBody"${improveOpen ? '' : ' hidden'}><ul class="mb-improve-list">${list}</ul>`
-      + `<div class="mb-fix-row"><button type="button" class="button button--sm" data-autofix>${escapeHtml(t('mbImproveApply'))}</button><span class="mb-note">${escapeHtml(t('mbImproveHint'))}</span></div></div></div>`;
+      + `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix data-improve-apply>${escapeHtml(t('mbImproveApply'))}</button><span class="mb-note">${escapeHtml(t('mbImproveHint'))}</span></div></div></div>`;
   }
   function showFixResult(ok, text) {
     fixNote = { ok, text, key: JSON.stringify(state.wheels) };
     improveOpen = false;
+    improvePopOpen = false;
     renderResults();
     toast(text);
   }
@@ -1731,7 +1859,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     document.querySelectorAll('[data-autofix]').forEach(b => {
       b.disabled = fixing ? fixCancel : !need;
       // 有錯誤才上主色；只有提醒或沒問題時是一般按鈕
-      b.classList.toggle('button--primary', danger);
+      // 有錯誤時的「一鍵修復」、改善提醒裡的「一鍵修改」用主色；畫布上的「改善提醒」入口按鈕不上色
+      b.classList.toggle('button--primary', danger || b.hasAttribute('data-improve-apply'));
       if (b.id === 'mbAutoFix') {
         // 畫布上的按鈕：沒有可修或可改善的就不顯示
         b.hidden = !need && !fixing;
@@ -1739,6 +1868,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         if (!fixing) b.disabled = !need;
       } else if (!fixing) b.textContent = danger ? t('mbAutoFix') : t('mbImproveApply');
     });
+    if (!fixing) setImprovePop(improvePopOpen); // 內容跟著目前的提醒更新；沒有可改善的就自動關掉
   }
 
   function update() {
