@@ -1,4 +1,4 @@
-import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop } from './drive-draw.js';
+import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop, drawAxes } from './drive-draw.js';
 import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
@@ -2855,6 +2855,13 @@ import { escapeHtml } from './ui/dom.js';
     draw();
   }
 
+  // 畫布上方浮動工具列蓋住的高度（手機版工具列不浮在畫布上，為 0）
+  function hudInset() {
+    const cv = ctx.canvas;
+    const hud = cv && cv.parentElement ? cv.parentElement.querySelector('.canvas-hud-row') : null;
+    if (!hud || !cv || getComputedStyle(hud).position !== 'absolute') return 0;
+    return Math.max(0, hud.getBoundingClientRect().bottom - cv.getBoundingClientRect().top + 6);
+  }
   function drawGrid(rect) {
     const step = view.scale > 1.8 ? 10 : 25;
     const tl = s2w(0, 0), br = s2w(rect.width, rect.height);
@@ -2863,15 +2870,18 @@ import { escapeHtml } from './ui/dom.js';
     ctx.lineWidth = 1;
     for (let x = Math.floor(tl.x / step) * step; x <= br.x; x += step) {
       const sx = w2s(x, 0).x;
-      ctx.strokeStyle = x === 0 ? alpha('text', 0.16) : alpha('text', 0.05);
+      if (x === 0) continue; // 座標軸另外畫
+      ctx.strokeStyle = alpha('text', 0.05);
       ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, rect.height); ctx.stroke();
     }
     for (let y = Math.floor(br.y / step) * step; y <= tl.y; y += step) {
       const sy = w2s(0, y).y;
-      ctx.strokeStyle = y === 0 ? alpha('text', 0.16) : alpha('text', 0.05);
+      if (y === 0) continue;
+      ctx.strokeStyle = alpha('text', 0.05);
       ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(rect.width, sy); ctx.stroke();
     }
     ctx.restore();
+    drawAxes(ctx, w2s(0, 0), rect.width, rect.height, paint.muted, getComputedStyle(document.documentElement).getPropertyValue('--font-family').trim() || 'sans-serif', hudInset());
   }
 
   function drawCenterMarker(c, isHovered = false) {

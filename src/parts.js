@@ -137,6 +137,12 @@ export function createParts({ t, toast }) {
         return r.kind === 'B' ? fromBelt(r.data) : r.kind === 'G' ? fromRatio(r.data) : fromCalc(r.data);
       } catch (_) { return { label: t('parts_bad'), parts: [], error: true }; }
     }));
+    // 之前存下來但讀不出來的代碼直接移除
+    if (parsed.some(p => p.error)) {
+      entries = entries.filter((_, i) => !parsed[i].error);
+      parsed = parsed.filter(p => !p.error);
+      save();
+    }
   }
 
   // 同類同規格合併
@@ -182,6 +188,7 @@ export function createParts({ t, toast }) {
         </section>
         ${entries.map((e, i) => {
           const p = parsed[i] || { label: '…', parts: [] };
+          if (p.error) return '';
           return `
           <section class="card card--flush parts-entry" aria-labelledby="partsEntry_${i}">
             <div class="card-head">
@@ -209,13 +216,21 @@ export function createParts({ t, toast }) {
     const codes = [...new Set((String(text || '').match(CODE_RE) || []))];
     const err = root.querySelector('#partsErr');
     if (!codes.length) { err.textContent = t('parts_noCode'); err.hidden = false; return; }
+    // 讀不出來的代碼直接略過，只用提示告訴使用者有幾個
+    const good = [];
+    for (const code of codes) {
+      const r = await decodeCode(code).catch(() => null);
+      if (r && r.data && typeof r.data === 'object') good.push(code);
+    }
+    const bad = codes.length - good.length;
     const room = MAX_ENTRIES - entries.length;
-    codes.slice(0, room).forEach(code => entries.push({ code, qty: 1, name: '' }));
+    const take = good.slice(0, room);
+    if (!take.length && bad) { err.textContent = fmtT('parts_allBad', { n: bad }); err.hidden = false; toast(fmtT('parts_allBad', { n: bad })); return; }
+    take.forEach(code => entries.push({ code, qty: 1, name: '' }));
     save();
     await parseAll();
     render();
-    const bad = parsed.slice(-Math.min(codes.length, room)).filter(p => p.error).length;
-    toast(fmtT('parts_added', { n: Math.min(codes.length, room) }) + (bad ? ' ' + fmtT('parts_addedBad', { n: bad }) : '') + (codes.length > room ? ' ' + fmtT('parts_full', { n: MAX_ENTRIES }) : ''));
+    toast(fmtT('parts_added', { n: take.length }) + (bad ? ' ' + fmtT('parts_addedBad', { n: bad }) : '') + (good.length > room ? ' ' + fmtT('parts_full', { n: MAX_ENTRIES }) : ''));
   }
 
   root.addEventListener('click', async e => {
