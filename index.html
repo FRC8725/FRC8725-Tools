@@ -82,6 +82,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons-tools/icon-tool-spring.svg#icon-tool-spring"></use></svg>
             <span class="nav-link-stack"><span id="navMode9Text">彈簧平衡</span><small class="nav-beta" data-nav-beta>測試中</small></span>
           </a>
+          <a class="nav-link" href="#/parts" id="btnMode10">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-list.svg#icon-list"></use></svg>
+            <span id="navMode10Text">零件清單</span>
+          </a>
           <a class="nav-link" href="#/counter" id="btnMode4">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons-tools/icon-tool-counter.svg#icon-tool-counter"></use></svg>
             <span class="nav-link-stack">
@@ -316,17 +320,10 @@
             <!-- Card 1: 數量與快速排列 -->
             <div class="card card--flush">
               <div class="card-head">
-                <h2 id="gearCard1Title">1. 皮帶輪 / 齒輪數量設定</h2>
+                <h2 id="gearCard1Title">1. 畫布排列</h2>
                 <span class="badge badge--primary" id="gearCard1Tag">依實際尺寸繪製</span>
               </div>
               <div class="card-body">
-                <div class="field">
-                  <label class="field-label" id="lblGearCount" for="gearCountInput">皮帶輪 (齒輪) 數量</label>
-                  <div class="input-wrap">
-                    <input type="number" inputmode="decimal" id="gearCountInput" min="2" max="12" step="1" value="4" />
-                    <span class="unit-addon" id="unitGearCount">個</span>
-                  </div>
-                </div>
                 <div class="form-grid form-grid--2">
                   <button type="button" class="button button--sm" id="btnArrangeGears">依序排列於畫布</button>
                   <button type="button" class="button button--sm" id="btnClearGearLinks">清除所有傳動連線</button>
@@ -342,6 +339,11 @@
               </div>
               <div class="card-body">
                 <div id="gearItemList" class="mb-wheel-list"></div>
+                <div class="mb-add-row mb-add-row--3">
+                  <button type="button" class="button button--primary" id="btnGearAddGear">加齒輪</button>
+                  <button type="button" class="button" id="btnGearAddPulley">加皮帶輪</button>
+                  <button type="button" class="button" id="btnGearAddSprocket">加鏈輪</button>
+                </div>
               </div>
             </div>
             <!-- Card 3: 連接順序（拖曳排序、選連接方式、錯誤提示） -->
@@ -816,6 +818,7 @@
 
       <!-- ================= 機構計算（齒輪中心距、機構速度、重心翻倒、彈簧平衡） ================= -->
       <div class="home-view" id="homeView" hidden></div>
+      <div class="home-view parts-view" id="partsView" hidden></div>
       <div class="calc-view" id="calcView" hidden></div>
     </main>
   </div>
