@@ -702,6 +702,7 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('btnPasteCodeText').textContent = t('topPasteCode');
     [['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
       .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
+    document.querySelectorAll('[data-nav-beta]').forEach(el => { el.textContent = t('navBeta'); });
 
     document.getElementById('statLabel1').textContent = t('stat1');
     document.getElementById('statLabel2').textContent = t('stat2');
