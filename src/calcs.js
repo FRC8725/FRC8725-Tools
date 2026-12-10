@@ -416,6 +416,13 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
   }
   function computeTip(v) {
     const c = comFor(v, v.ext);
+    // 重心或質量無效（例如高度 0、總質量 0）時不給「安全」結論，直接請使用者修正輸入
+    if (!(c.M > 0) || !(c.h > 0) || !(v.wheelbase > 0) || !(v.track > 0) || Math.abs(c.x) >= v.wheelbase / 2) {
+      tiles([{ label: t('c_tip_aTip'), tag: '!', tagClass: 'badge badge--danger', value: '—', note: t('c_tip_badInput') }]);
+      warns([{ level: 'danger', text: t('c_tip_badInput') }]);
+      table('', [], [], -1);
+      return { chart: null };
+    }
     const lim = tipLimits(c.h, c.x, v.wheelbase, v.track);
     const dt = drivetrain({ motor: v.motor, motors: Math.max(1, v.motors), ratio: Math.max(0.1, v.ratio), wheelD: v.wheelD, volts: v.volts, limit: v.limit, mu: v.mu, eff: v.eff, speedLoss: v.speedLoss, mass: Math.max(c.M, 1) });
     const aTip = Math.min(lim.brake, lim.accel);
@@ -429,13 +436,13 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       { label: t('c_tip_aTip'), tag: safe ? 'OK' : '!', tagClass: safe ? 'badge badge--success' : 'badge badge--danger', value: `${f(aTip, 2)} m/s²`, note: `${f(aTip / G, 2)} g · ${t('c_tip_side')} ${f(lim.side, 1)}` },
       { label: t('c_tip_com'), value: `${f(c.h, 0)} mm`, note: `${f(c.M, 1)} kg · x ${f(c.x, 0)} mm` },
       { label: t('c_tip_release'), tag: aRelease < aTip ? 'OK' : '!', tagClass: aRelease < aTip ? 'badge badge--success' : 'badge badge--danger', value: `${f(aRelease, 2)} m/s²`, note: fmt(t('c_tip_releaseNote'), { v: f(dt.vTop, 2), r: f(dt.aReverse, 1) }) },
-      { label: t('c_tip_vRamp'), tag: 'V', value: aRelease < aTip ? t('c_tip_vRampNone') : `${f(vs.rampVps, 1)} V/s`, note: aRelease < aTip ? fmt(t('c_tip_vRampOkNote'), { s: f(Math.min(vs.start, v.volts), 1) }) : fmt(t('c_tip_vRampNote'), { p: f(vs.rampSec, 2), s: f(Math.min(vs.start, v.volts), 1) }) }
+      { label: t('c_tip_vRamp'), tag: 'V', value: aRelease < aSafe ? t('c_tip_vRampNone') : `${f(vs.rampVps, 1)} V/s`, note: aRelease < aSafe ? fmt(t('c_tip_vRampOkNote'), { s: f(Math.min(vs.start, v.volts), 1) }) : fmt(t('c_tip_vRampNote'), { V: f(v.volts, 1), p: f(vs.rampSec, 2), s: f(Math.min(vs.start, v.volts), 1) }) }
     ]);
     const w = [];
     if (dt.muG < aTip) w.push({ level: 'ok', text: fmt(t('c_tip_slipFirst'), { mu: f(dt.muG, 2), a: f(aTip, 2) }) });
     if (aRelease >= aTip) {
       w.push({ level: 'danger', text: fmt(t('c_tip_releaseUnsafe'), { b: f(aRelease, 2), a: f(aTip, 2) }) });
-      w.push({ level: 'warning', text: fmt(t('c_tip_fixRamp'), { r: f(vs.rampVps, 1), p: f(vs.rampSec, 2) }) });
+      w.push({ level: 'warning', text: fmt(t('c_tip_fixRamp'), { r: f(vs.rampVps, 1), V: f(v.volts, 1), p: f(vs.rampSec, 2), c: f(vs.ctreSec, 2), n: f(vs.revSec, 2) }) + (vs.ctreSec > 1 ? ' ' + t('c_tip_ctreMax') : '') });
       w.push({ level: 'warning', text: fmt(t('c_tip_fixLimit'), { i: f(dt.limitFor(aSafe), 0) }) });
       w.push({ level: 'warning', text: fmt(t('c_tip_fixSlew'), { s: f(aSafe / Math.max(dt.vTop, 0.1), 2), a: f(aSafe, 2) }) });
       w.push({ level: 'warning', text: t('c_tip_fixCoast') });
@@ -461,7 +468,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
           const ok = Math.max(d.aBrake, d.aStart) < aTip;
           if (m.id === v.motor && g === v.ratio) hi = rows.length;
           const dv = d.voltsFor(aTip * 0.9);
-          const vcell = d.aBrake < aTip ? '—' : `${f(dv.rampVps, 1)} V/s`;
+          const vcell = d.aBrake < aTip * 0.9 ? '—' : `${f(dv.rampVps, 1)} V/s`;
           rows.push([m.name, `${f(g, 2)} : 1`, `${f(d.vTop, 2)} m/s`, `${f(d.aBrake, 2)}`, vcell, ok ? t('c_tip_ok') : fmt(t('c_tip_needLimit'), { i: f(d.limitFor(aTip * 0.9), 0) })]);
         });
       });

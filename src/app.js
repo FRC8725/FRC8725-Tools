@@ -2662,7 +2662,7 @@ import { escapeHtml } from './ui/dom.js';
         ratioMain.textContent = `1 : ${ redRatio.toFixed(2) }  (${ speedMult.toFixed(2) }x)`;
         ratioBadge.textContent = dirText;
         ratioBadge.className = 'badge badge--success';
-        ratioSub.innerHTML = `${t('ratioSpeedMult')} <b>${speedMult.toFixed(3)}x</b> | ${t('ratioTorqueMult')} <b>${redRatio.toFixed(3)}x</b><br/><span class="ratio-result-note">${gSol.pathStr}</span>`;
+        ratioSub.innerHTML = `${t('ratioSpeedMult')} <b>${speedMult.toFixed(3)}x</b> | ${t('ratioTorqueMult')} <b>${redRatio.toFixed(3)}x</b><br/><span class="ratio-result-note">${escapeHtml(gSol.pathStr)}</span>`;
 
         stTitle.textContent = `${t('navMode3')} (${dirText})`;
         stBadge.textContent = 'SOLVED';

@@ -194,6 +194,34 @@ export function drivetrain(p) {
   const aStart = Math.min(fr(motorCurrent(mm, 0, p.volts, p.limit)), muG);
   const reverseI = motorCurrent(mm, omegaTop, -p.volts, p.limit);
   const brakeI = motorCurrent(mm, omegaTop, 0, p.limit);
+  // 從最高速放開、電壓以 rate（V/s）從額定電壓降到 0 再維持 0 V（煞車模式），
+  // 逐步模擬馬達電流 I = (V − ω/Kv) ÷ R（受電流限制、輪胎摩擦限制），回傳過程中最大的減速度。
+  // 不再用「a ÷ vTop × V」線性換算，因為反電動勢讓減速度不是常數，線性換算會低估峰值。
+  function rampPeak(rate) {
+    let v = vTop, V = p.volts, peak = 0;
+    const dtS = 0.002;
+    for (let k = 0; k < 20000 && v > 0.01; k++) {
+      const omega = (v * p.ratio) / r;
+      const I = motorCurrent(mm, omega, V, p.limit);
+      const a = I < 0 ? Math.min(fr(I), muG) : 0; // 只有反向電流才是煞車
+      peak = Math.max(peak, a);
+      v = Math.max(0, v - a * dtS);
+      V = Math.max(0, V - rate * dtS);
+    }
+    return peak;
+  }
+  // 二分搜尋：最大減速度剛好不超過 a 的最快電壓斜率
+  function rampFor(a) {
+    if (rampPeak(1e6) <= a) return { rampVps: Infinity, rampSec: 0, ctreSec: 0, revSec: 0, ok: true };
+    let lo = 0.01, hi = 1e4;
+    if (rampPeak(lo) > a) return { rampVps: NaN, rampSec: NaN, ctreSec: NaN, revSec: NaN, ok: false };
+    for (let it = 0; it < 50; it++) {
+      const mid = Math.sqrt(lo * hi);
+      if (rampPeak(mid) <= a) lo = mid; else hi = mid;
+    }
+    // CTRE VoltageOpenLoopRampPeriod：0 → 12 V 的秒數（上限 1 s）；REV OpenLoopRampRate：0 → 滿輸出的秒數（以 12 V 滿輸出計）
+    return { rampVps: lo, rampSec: p.volts / lo, ctreSec: 12 / lo, revSec: 12 / lo, ok: true };
+  }
   return {
     vTop,
     aStart,
@@ -209,8 +237,10 @@ export function drivetrain(p) {
     // CTRE Phoenix OpenLoopRamp、REV SparkMax OpenLoopRampRate 文件。
     voltsFor: a => {
       const Ia = (a * p.mass * r) / (p.motors * mm.kt * p.ratio * eff);
-      return { start: Ia * mm.R, reverse: Ia * mm.R - omegaTop / mm.kv, rampVps: (a / Math.max(vTop, 0.05)) * p.volts, rampSec: Math.max(vTop, 0.05) / a };
-    }
+      const ramp = rampFor(a);
+      return { start: Ia * mm.R, reverse: Ia * mm.R - omegaTop / mm.kv, ...ramp };
+    },
+    rampPeak: rate => rampPeak(rate)
   };
 }
 
