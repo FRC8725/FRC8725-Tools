@@ -1,5 +1,6 @@
 // 模式五：多輪皮帶系統（多個皮帶輪＋惰輪，可設內側／外側，支援雙面皮帶）
 // 介面層：表單、畫布、結果。幾何計算在 multi-core.js。
+import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom } from './drive-draw.js';
 import {
   HTD5M, CHAIN25, CHAIN35, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius,
   checkInterference,
@@ -503,7 +504,16 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     const p = PRESETS[e.target.value];
     if (!p) return;
     const unit = state.unit;
-    state = normalize(clone(p));
+    const wasChain = isChain(), chainType = state.beltType;
+    const raw = clone(p);
+    // 鏈條頁：範例沿用目前的鏈號，座標依鏈節距放大（齒數／節數不變），才不會變回皮帶
+    if (wasChain) {
+      const k = (chainType === 'chain35' ? CHAIN35.pitch : CHAIN25.pitch) / HTD5M.pitch;
+      raw.beltType = chainType;
+      raw.wheels.forEach(w => { w.x *= k; w.y *= k; if (w.kind === 'idler') { w.od = +(w.od * k).toFixed(1); w.side = w.side === 'outside' ? 'outside' : 'inside'; } });
+      if (raw.target && raw.target.center) raw.target.center *= k;
+    }
+    state = normalize(raw);
     state.unit = unit;
     currentSaveId = '';
     renderSaves();
@@ -1753,57 +1763,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     return pts;
   }
 
-  // 沿路徑放滾子：相鄰滾子的直線距離剛好一個節距（在鏈輪上就會落在齒溝上）
-  function chainRollers() {
-    const pts = chainPolyline();
-    const P = SPEC().pitch, n = pts.length;
-    const out = [{ ...pts[0] }];
-    let seg = 0, cur = pts[0];
-    const maxCount = Math.round(sol.totalLen / P) + 2;
-    while (out.length < maxCount) {
-      let found = null;
-      // 從目前線段往後找：線段上第一個與 cur 距離 = P 的點
-      for (let s = seg; s < n && !found; s++) {
-        const a = s === seg ? cur : pts[s], b = pts[(s + 1) % n];
-        if (s === n - 1 && b === pts[0] && Math.hypot(b.x - cur.x, b.y - cur.y) < P) break;
-        const dx = b.x - a.x, dy = b.y - a.y, fx = a.x - cur.x, fy = a.y - cur.y;
-        const A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - P * P;
-        const disc = B * B - 4 * A * C;
-        if (A < 1e-12 || disc < 0) continue;
-        const u = (-B + Math.sqrt(disc)) / (2 * A);
-        if (u >= 0 && u <= 1) { found = { x: a.x + dx * u, y: a.y + dy * u }; seg = s; }
-      }
-      if (!found) break;
-      out.push(found); cur = found;
-    }
-    // 最後一個滾子離起點太近（不足半節）就拿掉，避免重疊
-    if (out.length > 2 && Math.hypot(out[out.length - 1].x - out[0].x, out[out.length - 1].y - out[0].y) < P * 0.5) out.pop();
-    return out;
-  }
-
-  // 鏈輪齒形：齒尖在外徑，齒溝是以節圓上的滾子座為圓心、半徑略大於滾子的半圓
-  function sprocketPath(w, i) {
+  // 輪子外形：鏈輪畫齒溝、HTD 皮帶輪畫齒槽（放大到看得清楚才畫），相位對齊皮帶齒／滾子
+  function wheelOutline(w, phase) {
     const spec = SPEC();
-    const N = w.teeth, R = pulleyPitchRadius(N, spec), Ro = physR(w), rs = spec.rollerD / 2 * 1.03;
-    // 讓齒溝對齊鏈條：第一個齒溝放在鏈條開始接觸這個輪子的位置
-    let phase = 0;
-    if (sol && sol.valid) {
-      const seg = sol.segs.find(g => g.to === i);
-      if (seg) phase = Math.atan2(seg.p2.y - w.y, seg.p2.x - w.x);
-    }
-    const sc = view.scale;
-    const c = w2s(w.x, w.y);
-    ctx.beginPath();
-    for (let j = 0; j < N; j++) {
-      const th = phase + (j * 2 * Math.PI) / N;
-      const tipA = th - Math.PI / N;
-      const tip = w2s(w.x + Ro * Math.cos(tipA), w.y + Ro * Math.sin(tipA));
-      if (j === 0) ctx.moveTo(tip.x, tip.y); else ctx.lineTo(tip.x, tip.y);
-      const seat = { x: c.x + R * sc * Math.cos(-th), y: c.y + R * sc * Math.sin(-th) };
-      // 世界角度 th−π/2 → th−3π/2（往圓心那半邊）；螢幕角度取負，順時針遞增
-      ctx.arc(seat.x, seat.y, rs * sc, -th + Math.PI / 2, -th + Math.PI * 1.5, false);
-    }
-    ctx.closePath();
+    const toS = (x, y) => w2s(x, y);
+    if (isChain()) tracePoly(ctx, sprocketOutline(w.teeth, pulleyPitchRadius(w.teeth, spec), physR(w), spec.rollerD, phase), w.x, w.y, toS);
+    else tracePoly(ctx, htdPulleyOutline(w.teeth, physR(w), phase), w.x, w.y, toS);
   }
 
   function drawNow() {
@@ -1869,6 +1834,11 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       ctx.restore();
     }
 
+    // 皮帶／鏈條的節線折線，以及帶齒／滾子位置（輪子齒溝對齊用）
+    const drivePts = sol && sol.valid ? chainPolyline() : null;
+    const detail = SPEC().pitch * view.scale >= (isChain() ? 5 : 4);
+    const marks = drivePts && detail ? (isChain() ? placeByChord(drivePts, SPEC().pitch, Math.round(sol.totalLen / SPEC().pitch) + 2) : placeByArc(drivePts, SPEC().pitch)) : [];
+
     // 輪子
     state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
@@ -1878,8 +1848,9 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       ctx.globalAlpha = off ? 0.45 : 1;
       const bad = sol && sol.warnings.some(x => (x.index === i || x.index2 === i) && ['pulleyOnBack', 'wrapSuspicious', 'beltHitsWheel', 'wheelsOverlap', 'outsideNoContact'].includes(x.code) || (x.code === 'lowMesh' && x.index === i && x.mesh < 3));
       // 鏈輪：放大到看得清楚齒的時候畫齒形，否則畫外徑圓
-      const toothed = isPulley && isChain() && SPEC().pitch * view.scale >= 5;
-      const shape = () => { if (toothed) sprocketPath(w, i); else { ctx.beginPath(); ctx.arc(c.x, c.y, pr, 0, Math.PI * 2); } };
+      const toothed = isPulley && detail;
+      const phase = toothed ? phaseFrom(marks, w.x, w.y, pulleyPitchRadius(w.teeth, SPEC())) : 0;
+      const shape = () => { if (toothed) wheelOutline(w, phase); else { ctx.beginPath(); ctx.arc(c.x, c.y, pr, 0, Math.PI * 2); } };
       shape();
       ctx.fillStyle = isPulley ? paint.primarySurface : paint.surface2;
       ctx.fill();
@@ -1931,28 +1902,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       ctx.strokeStyle = paint.primary;
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      if (spec.pitch * sc >= 5) {
-        const rl = chainRollers();
-        ctx.lineCap = 'round';
-        for (let k = 0; k < rl.length; k++) {
-          const a = w2s(rl[k].x, rl[k].y), b = w2s(rl[(k + 1) % rl.length].x, rl[(k + 1) % rl.length].y);
-          // 內外鏈板交替：外鏈板較寬、顏色較亮
-          const outer = k % 2 === 0;
-          ctx.strokeStyle = outer ? paint.muted : paint.border;
-          ctx.globalAlpha = 0.9;
-          ctx.lineWidth = spec.plateH * sc * (outer ? 1 : 0.82);
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-        ctx.lineWidth = Math.max(1, sc * 0.4);
-        for (const p of rl) {
-          const q = w2s(p.x, p.y);
-          ctx.beginPath(); ctx.arc(q.x, q.y, spec.rollerD / 2 * sc, 0, Math.PI * 2);
-          ctx.fillStyle = paint.surface2; ctx.fill();
-          ctx.strokeStyle = paint.primary; ctx.stroke();
-        }
-      }
+      if (detail) drawChain(ctx, drivePts, spec, sc, (x, y) => w2s(x, y), paint, Math.round(sol.totalLen / spec.pitch));
       ctx.restore();
+    } else if (sol && sol.valid && detail) {
+      drawBelt(ctx, drivePts, view.scale, (x, y) => w2s(x, y), paint, { doubleSided: state.beltType === 'double' });
     } else if (sol && sol.valid) {
       ctx.save();
       beltPath();

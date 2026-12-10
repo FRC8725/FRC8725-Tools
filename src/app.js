@@ -1,3 +1,4 @@
+import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop } from './drive-draw.js';
 import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
@@ -333,6 +334,13 @@ import { escapeHtml } from './ui/dom.js';
   const GEAR_NODE_TYPES = ['gear10', 'gear', 'gear32', 'pulley', 'sprocket25', 'sprocket35'];
   const isGearType = n => !!n && (n.type === 'gear' || n.type === 'gear10' || n.type === 'gear32');
   const gearDP = n => (n.type === 'gear10' ? 10 : n.type === 'gear32' ? 32 : 20);
+  // 齒輪比頁標題標籤：列出實際用到的規格
+  function ratioSpecText() {
+    const set = [];
+    const add = x => { if (!set.includes(x)) set.push(x); };
+    state.gearNodes.forEach(n => { if (isGearType(n)) add(gearDP(n) + 'DP'); else if (isSprocket(n)) add(n.type === 'sprocket35' ? '#35' : '#25'); else add('HTD-5M'); });
+    return set.join(' · ') || 'HTD-5M';
+  }
   function getPitchRadius(teeth) {
     return (teeth * PITCH) / (2 * Math.PI);
   }
@@ -408,7 +416,8 @@ import { escapeHtml } from './ui/dom.js';
       showToast(t('toastChainLinked'));
     } else {
       state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'mesh' });
-      snapTwoGearsToMesh(srcIdx, dstIdx);
+      if (nB.locked && !nA.locked) snapTwoGearsToMesh(dstIdx, srcIdx);
+      else if (!nB.locked) snapTwoGearsToMesh(srcIdx, dstIdx);
       showToast(t('toastGearMeshed'));
     }
     return true;
@@ -434,6 +443,16 @@ import { escapeHtml } from './ui/dom.js';
       }
     }
 
+    // 連線種類和物件不合（例如兩個不同 DP 的齒輪咬合、齒輪接皮帶）就不算出齒輪比
+    const badLink = state.gearLinks.find(lk => {
+      const A = state.gearNodes[lk.a], B = state.gearNodes[lk.b];
+      if (!A || !B) return false;
+      if (lk.kind === 'mesh') return !(isGearType(A) && isGearType(B) && gearDP(A) === gearDP(B));
+      if (lk.kind === 'belt') return !(A.type === 'pulley' && B.type === 'pulley');
+      if (lk.kind === 'chain') return !(isSprocket(A) && A.type === B.type);
+      return false;
+    });
+    if (badLink) return { valid: false, reason: 'badLink', inputIdx, outputIdx };
     state.gearLinks.forEach(lk => {
       if (lk.a < 0 || lk.a >= n || lk.b < 0 || lk.b >= n) return;
       const na = state.gearNodes[lk.a];
@@ -800,7 +819,8 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('btnArrangeGears').textContent = t('btnArrangeGears');
     document.getElementById('btnClearGearLinks').textContent = t('btnClearGearLinks');
     document.getElementById('gearCard2Title').textContent = t('gearCard2Title');
-    document.getElementById('gearCard2Tag').textContent = t('gearCard2Tag');
+    document.getElementById('gearCard3Title').textContent = t('gearCard3Title');
+    document.getElementById('gearChainHelp').textContent = t('gearChainHelp');
 
     document.getElementById('lblCtxName').textContent = t('ctxNameLabel');
     document.getElementById('ctxNameInput').placeholder = t('gearNamePlaceholder');
@@ -909,7 +929,7 @@ import { escapeHtml } from './ui/dom.js';
     if (specBadge) {
       specBadge.style.display = state.mode === 0 ? 'none' : '';
       specBadge.textContent = isMode4 ? t('badgeExperimental')
-        : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : 'HTD-5M (Pitch 5mm)'));
+        : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : (state.mode === 3 ? ratioSpecText() : 'HTD-5M (Pitch 5mm)')));
       specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
     }
 
@@ -959,79 +979,249 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('canvasHudHint').textContent = isZero ? t('hudHintZero') : t('hudHintIdler');
   }
 
+  // 物件卡片：跟皮帶頁一樣，平常收成一行摘要，點一下展開；可固定（鎖住就不能在畫布上拖）
+  let gearExpanded = -1, gearAllOpen = false;
+  const LOCK_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const UNLOCK_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+  const gearFamily = n => (isGearType(n) ? 'gear' : isSprocket(n) ? 'sprocket' : 'pulley');
+  function gearTypeName(node) {
+    if (isGearType(node)) return `${gearDP(node)}DP ${t('ratioGearShort')}`;
+    if (isSprocket(node)) return t(node.type === 'sprocket35' ? 'typeSprocket35' : 'typeSprocket25');
+    return t('mbLegendPulley');
+  }
+  function gearSummary(node) {
+    const role = node.role === 'input' ? ' · ' + t('roleInputTag') : node.role === 'output' ? ' · ' + t('roleOutputTag') : '';
+    return `${gearTypeName(node)} ${node.teeth}T${role}`;
+  }
+  const chevron = '<svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg>';
   function renderGearItemCards() {
     const box = document.getElementById('gearItemList');
+    const allBtn = document.getElementById('btnGearExpandAll');
+    if (allBtn) allBtn.textContent = t(gearAllOpen ? 'mbCollapseAll' : 'mbExpandAll');
     box.innerHTML = state.gearNodes.map((node, i) => {
-      let roleBadgeClass = 'badge badge--neutral';
-      let roleBadgeText = t('roleNoneTag');
-      if (node.role === 'input') {
-        roleBadgeClass = 'badge badge--success';
-        roleBadgeText = t('roleInputTag');
-      } else if (node.role === 'output') {
-        roleBadgeClass = 'badge badge--primary';
-        roleBadgeText = t('roleOutputTag');
-      }
-
+      const open = gearAllOpen || gearExpanded === i;
+      const name = (node.name || '').trim();
+      const fam = gearFamily(node);
+      // 類型只有三種；齒輪多一格選 DP、鏈輪多一格選鏈號。兩個下拉的值都是完整型別，共用同一套處理
+      const famVal = { pulley: 'pulley', gear: fam === 'gear' ? node.type : 'gear', sprocket: fam === 'sprocket' ? node.type : 'sprocket25' };
+      const sizeOpts = fam === 'gear' ? [['gear10', '10 DP'], ['gear', '20 DP'], ['gear32', '32 DP']]
+        : fam === 'sprocket' ? [['sprocket25', '#25'], ['sprocket35', '#35']] : null;
       return `
-        <div class="idler-panel ${node.role !== 'none' ? 'active' : ''}" data-gidx="${i}">
-          <div class="idler-panel-head">
-            <div class="idler-name">
-              <span class="gear-card-title-text" data-gidx="${i}">${escapeHtml(getGearCardHeaderTitle(node, i))}</span>
-            </div>
-            <span class="${roleBadgeClass} gear-role-badge" data-gidx="${i}">${roleBadgeText}</span>
+        <div class="mb-wheel${i === gearExpanded ? ' is-selected' : ''}${open ? '' : ' is-collapsed'}" data-gidx="${i}">
+          <div class="mb-wheel-head">
+            <button type="button" class="mb-wheel-toggle" data-gact="toggle" data-gidx="${i}" aria-expanded="${open}" aria-controls="gearBody_${i}">
+              <span class="mb-wheel-num" aria-hidden="true">${i + 1}</span>
+              <span class="mb-wheel-name">${escapeHtml(name || t('gearObjTitle') + ' ' + (i + 1))}</span>
+              <span class="mb-wheel-sum num gear-card-title-text" data-gidx="${i}">${escapeHtml(gearSummary(node))}</span>
+              <svg class="mb-wheel-chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <span class="mb-wheel-tools">
+              <button type="button" class="icon-button mb-lock${node.locked ? ' is-locked' : ''}" data-gact="lock" data-gidx="${i}" aria-pressed="${!!node.locked}" aria-label="${escapeHtml(t(node.locked ? 'gearUnlockAria' : 'gearLockAria').replace('{n}', i + 1))}" title="${escapeHtml(t(node.locked ? 'mbUnlock' : 'gearLock'))}">${node.locked ? LOCK_SVG : UNLOCK_SVG}</button>
+            </span>
           </div>
-          <div class="field">
-            <label class="field-label" for="gearName_${i}">${t('gearNameLabel')}</label>
-            <div class="input-wrap">
-              <input type="text" id="gearName_${i}" class="gear-name-inp" data-gidx="${i}" value="${escapeHtml(node.name || '')}" placeholder="${escapeHtml(t('gearNamePlaceholder'))}" maxlength="28" />
-            </div>
-          </div>
-          <div class="form-grid form-grid--3">
+          <div class="mb-wheel-body" id="gearBody_${i}" ${open ? '' : 'hidden'}>
             <div class="field">
-              <label class="field-label" for="gearTeeth_${i}">${t('gearTeethLabel')}</label>
+              <label class="field-label" for="gearName_${i}">${t('gearNameLabel')}</label>
               <div class="input-wrap">
-                <input type="number" id="gearTeeth_${i}" class="gear-teeth-inp" data-gidx="${i}" value="${node.teeth}" min="8" max="200" step="1" />
-                <span class="unit-addon">${t('unitTeeth')}</span>
+                <input type="text" id="gearName_${i}" class="gear-name-inp" data-gidx="${i}" value="${escapeHtml(node.name || '')}" placeholder="${escapeHtml(t('gearNamePlaceholder'))}" maxlength="28" />
               </div>
             </div>
-            <div class="field">
-              <label class="field-label" for="gearType_${i}">${t('gearTypeLabel')}</label>
-              <div class="select-wrap"><select id="gearType_${i}" class="gear-type-sel" data-gidx="${i}">
-                <option value="pulley" ${node.type === 'pulley' ? 'selected' : ''}>${t('typePulley')}</option>
-                <option value="gear10" ${node.type === 'gear10' ? 'selected' : ''}>${t('typeGear10')}</option>
-                <option value="gear" ${node.type === 'gear' ? 'selected' : ''}>${t('typeGear')}</option>
-                <option value="gear32" ${node.type === 'gear32' ? 'selected' : ''}>${t('typeGear32')}</option>
-                <option value="sprocket25" ${node.type === 'sprocket25' ? 'selected' : ''}>${t('typeSprocket25')}</option>
-                <option value="sprocket35" ${node.type === 'sprocket35' ? 'selected' : ''}>${t('typeSprocket35')}</option>
-              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+            <div class="form-grid form-grid--2">
+              <div class="field">
+                <label class="field-label" for="gearType_${i}">${t('gearTypeLabel')}</label>
+                <div class="select-wrap"><select id="gearType_${i}" class="gear-type-sel" data-gidx="${i}">
+                  <option value="${famVal.pulley}" ${fam === 'pulley' ? 'selected' : ''}>${escapeHtml(t('mbLegendPulley'))}</option>
+                  <option value="${famVal.gear}" ${fam === 'gear' ? 'selected' : ''}>${escapeHtml(t('ratioGearShort'))}</option>
+                  <option value="${famVal.sprocket}" ${fam === 'sprocket' ? 'selected' : ''}>${escapeHtml(t('mbLegendPulley_chain'))}</option>
+                </select>${chevron}</div>
+              </div>
+              ${sizeOpts ? `<div class="field">
+                <label class="field-label" for="gearSize_${i}">${t(fam === 'gear' ? 'gearDpLabel' : 'gearChainSizeLabel')}</label>
+                <div class="select-wrap"><select id="gearSize_${i}" class="gear-type-sel" data-gidx="${i}">
+                  ${sizeOpts.map(([v, l]) => `<option value="${v}" ${node.type === v ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>${chevron}</div>
+              </div>` : `<div class="field"><span class="field-label">${t('gearPitchLabel')}</span><p class="mb-note">HTD-5M</p></div>`}
+              <div class="field">
+                <label class="field-label" for="gearTeeth_${i}">${t('gearTeethLabel')}</label>
+                <div class="input-wrap">
+                  <input type="number" id="gearTeeth_${i}" class="gear-teeth-inp" data-gidx="${i}" value="${node.teeth}" min="8" max="200" step="1" />
+                  <span class="unit-addon">${t('unitTeeth')}</span>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="gearRole_${i}">${t('gearRoleLabel')}</label>
+                <div class="select-wrap"><select id="gearRole_${i}" class="gear-role-sel" data-gidx="${i}">
+                  <option value="none" ${node.role === 'none' ? 'selected' : ''}>${t('roleNoneTag')}</option>
+                  <option value="input" ${node.role === 'input' ? 'selected' : ''}>${t('roleInputTag')}</option>
+                  <option value="output" ${node.role === 'output' ? 'selected' : ''}>${t('roleOutputTag')}</option>
+                </select>${chevron}</div>
+              </div>
             </div>
-            <div class="field">
-              <label class="field-label" for="gearRole_${i}">${t('gearRoleLabel')}</label>
-              <div class="select-wrap"><select id="gearRole_${i}" class="gear-role-sel" data-gidx="${i}">
-                <option value="none" ${node.role === 'none' ? 'selected' : ''}>${t('roleNoneTag')}</option>
-                <option value="input" ${node.role === 'input' ? 'selected' : ''}>${t('roleInputTag')}</option>
-                <option value="output" ${node.role === 'output' ? 'selected' : ''}>${t('roleOutputTag')}</option>
-              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
-            </div>
-          </div>
-          <div class="form-grid">
-            <div class="field">
-              <label class="field-label" for="gearLink_${i}">${t('gearLinkLabel')}</label>
-              <div class="select-wrap"><select id="gearLink_${i}" class="gear-link-sel" data-gidx="${i}">
-                <option value="">${t('gearPickNone')}</option>
-                ${state.gearNodes.map((o, j) => (j === i ? '' : `<option value="${j}" ${state.gearLinks.some(lk => (lk.a === i && lk.b === j) || (lk.a === j && lk.b === i)) ? 'disabled' : ''}>${escapeHtml(getGearStageLabel(o, j))}</option>`)).join('')}
-              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
-            </div>
-            <div class="field">
-              <label class="field-label" for="gearCoax_${i}">${t('gearCoaxLabel')}</label>
-              <div class="select-wrap"><select id="gearCoax_${i}" class="gear-coax-sel" data-gidx="${i}">
-                <option value="">${t('gearPickNone')}</option>
-                ${state.gearNodes.map((o, j) => (j === i ? '' : `<option value="${j}" ${Math.hypot(o.x - node.x, o.y - node.y) < 1 ? 'selected' : ''}>${escapeHtml(getGearStageLabel(o, j))}</option>`)).join('')}
-              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
-            </div>
+            <p class="mb-note num">PD ${(nodeR(node) * 2).toFixed(2)} mm</p>
           </div>
         </div>`;
     }).join('');
+    renderGearChain();
+  }
+
+  // ---------------------------------------------------------------
+  // 連接順序列表：從輸入開始一路排下去；每兩個相鄰物件之間選連接方式。
+  // 拖曳（或上下按鈕）改順序、改連接方式後，會重建傳動連線並重新排位置。
+  // ---------------------------------------------------------------
+  const CHAIN_KINDS = ['mesh', 'belt', 'chain', 'coax', 'none'];
+  const isCoax = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1.0;
+  function linkKindBetween(i, j) {
+    const A = state.gearNodes[i], B = state.gearNodes[j];
+    if (!A || !B) return 'none';
+    const lk = state.gearLinks.find(l => (l.a === i && l.b === j) || (l.a === j && l.b === i));
+    if (lk) return lk.kind;
+    return isCoax(A, B) ? 'coax' : 'none';
+  }
+  // 目前的連線 → 列表順序：從輸入（沒有就從 #1）沿著連線走，走不到的接在後面
+  function deriveGearChain() {
+    const n = state.gearNodes.length;
+    const start = Math.max(0, state.gearNodes.findIndex(x => x.role === 'input'));
+    const order = [], seen = new Set();
+    const neighbors = i => {
+      const out = [];
+      state.gearLinks.forEach(l => { if (l.a === i) out.push(l.b); else if (l.b === i) out.push(l.a); });
+      state.gearNodes.forEach((o, j) => { if (j !== i && isCoax(o, state.gearNodes[i])) out.push(j); });
+      return out;
+    };
+    const walk = i => {
+      order.push(i); seen.add(i);
+      neighbors(i).forEach(j => { if (!seen.has(j)) walk(j); });
+    };
+    walk(start);
+    for (let i = 0; i < n; i++) if (!seen.has(i)) walk(i);
+    const kinds = order.slice(1).map((j, k) => linkKindBetween(order[k], j));
+    const represented = kinds.filter(k => k === 'mesh' || k === 'belt' || k === 'chain').length;
+    return { order, kinds, branched: state.gearLinks.length > represented };
+  }
+  let gearChain = null, chainDrag = null;
+  function chainIssues(order, kinds) {
+    const N = state.gearNodes, out = [];
+    const lbl = i => `#${i + 1}`;
+    const f = (key, a, b, extra = {}) => Object.entries({ a: lbl(a), b: lbl(b), ...extra }).reduce((str, [k, v]) => str.replace('{' + k + '}', v), t(key));
+    kinds.forEach((k, idx) => {
+      const a = order[idx], b = order[idx + 1], A = N[a], B = N[b];
+      if (k === 'mesh') {
+        if (!isGearType(A) || !isGearType(B)) out.push({ at: idx, text: f('chainErrMeshType', a, b) });
+        else if (gearDP(A) !== gearDP(B)) out.push({ at: idx, text: f('chainErrDp', a, b, { da: gearDP(A), db: gearDP(B) }) });
+      } else if (k === 'belt') {
+        if (A.type !== 'pulley' || B.type !== 'pulley') out.push({ at: idx, text: f('chainErrBelt', a, b) });
+      } else if (k === 'chain') {
+        if (!isSprocket(A) || !isSprocket(B)) out.push({ at: idx, text: f('chainErrChainType', a, b) });
+        else if (A.type !== B.type) out.push({ at: idx, text: f('chainErrChainSize', a, b) });
+      } else if (k === 'none') {
+        out.push({ at: idx, level: 'warning', text: f('chainErrNone', a, b) });
+      }
+    });
+    // 幾何：沒連在一起也不同軸的兩個物件，一個的本體不能蓋到另一個的軸；皮帶、鏈條兩端的輪子不能互相重疊
+    for (let i = 0; i < N.length; i++) {
+      for (let j = i + 1; j < N.length; j++) {
+        const d = Math.hypot(N[i].x - N[j].x, N[i].y - N[j].y);
+        if (d < 1.0) continue;
+        const kind = linkKindBetween(i, j);
+        if (kind === 'mesh') continue;
+        if (kind === 'belt' || kind === 'chain') {
+          if (d < nodeR(N[i]) + nodeR(N[j])) out.push({ text: f('chainErrOverlap', i, j) });
+          continue;
+        }
+        const big = nodeR(N[i]) >= nodeR(N[j]) ? i : j, small = big === i ? j : i;
+        if (d < nodeR(N[big]) - 1) out.push({ text: f('chainErrShaft', big, small) });
+      }
+    }
+    if (!N.some(x => x.role === 'input') || !N.some(x => x.role === 'output')) out.push({ text: t('chainErrNoIO') });
+    return out;
+  }
+  function renderGearChain() {
+    const box = document.getElementById('gearChainList');
+    if (!box || chainDrag) return;
+    gearChain = deriveGearChain();
+    const { order, kinds, branched } = gearChain;
+    const issues = chainIssues(order, kinds);
+    box.innerHTML = order.map((i, pos) => {
+      const node = state.gearNodes[i];
+      const row = `
+        <li class="gear-chain-item" draggable="true" data-pos="${pos}">
+          <span class="gear-chain-grip" aria-hidden="true" title="${escapeHtml(t('chainDragHint'))}"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>
+          <span class="mb-wheel-num" aria-hidden="true">${i + 1}</span>
+          <span class="gear-chain-name">${escapeHtml((node.name || '').trim() || t('gearObjTitle') + ' ' + (i + 1))} <small class="num">${escapeHtml(gearSummary(node))}</small></span>
+          <span class="mb-wheel-tools">
+            <button type="button" class="icon-button" data-cact="up" data-pos="${pos}" aria-label="${escapeHtml(t('chainUp').replace('{n}', i + 1))}" title="${escapeHtml(t('chainUp').replace('{n}', i + 1))}" ${pos === 0 ? 'disabled' : ''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+            <button type="button" class="icon-button" data-cact="down" data-pos="${pos}" aria-label="${escapeHtml(t('chainDown').replace('{n}', i + 1))}" title="${escapeHtml(t('chainDown').replace('{n}', i + 1))}" ${pos === order.length - 1 ? 'disabled' : ''}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          </span>
+        </li>`;
+      if (pos === order.length - 1) return row;
+      const k = kinds[pos];
+      const kBad = issues.find(x => x.at === pos);
+      return row + `
+        <li class="gear-chain-link${kBad ? (kBad.level === 'warning' ? ' is-warn' : ' is-bad') : ''}">
+          <span class="gear-chain-arrow" aria-hidden="true">↓</span>
+          <label class="visually-hidden" for="chainKind_${pos}">${escapeHtml(t('chainKindAria').replace('{a}', order[pos] + 1).replace('{b}', order[pos + 1] + 1))}</label>
+          <div class="select-wrap"><select id="chainKind_${pos}" data-ckind="${pos}">
+            ${CHAIN_KINDS.map(v => `<option value="${v}" ${v === k ? 'selected' : ''}>${escapeHtml(t('chainKind_' + v))}</option>`).join('')}
+          </select>${chevron}</div>
+        </li>`;
+    }).join('');
+    const err = document.getElementById('gearChainErrors');
+    const errs = issues.filter(x => x.level !== 'warning'), warns = issues.filter(x => x.level === 'warning');
+    err.innerHTML = (branched ? `<p class="mb-note">${escapeHtml(t('chainBranchNote'))}</p>` : '') +
+      (errs.length ? `<div class="callout callout--danger mb-warn">${errs.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
+      (warns.length ? `<div class="callout callout--warning mb-warn">${warns.map(x => `<p>${escapeHtml(x.text)}</p>`).join('')}</div>` : '') +
+      (!errs.length && !warns.length ? `<p class="mb-note">${escapeHtml(t('chainOk'))}</p>` : '');
+  }
+  // 依列表重建連線、輸入輸出與位置（固定的物件不移動）
+  function applyGearChain(order, kinds) {
+    const N = state.gearNodes;
+    state.gearLinks = [];
+    N.forEach(x => { x.role = 'none'; });
+    N[order[0]].role = 'input';
+    let lastConnected = order[0];
+    for (let idx = 0; idx < kinds.length; idx++) { if (kinds[idx] === 'none') break; lastConnected = order[idx + 1]; }
+    if (lastConnected !== order[0]) N[lastConnected].role = 'output';
+    const placed = new Set([order[0]]);
+    for (let idx = 0; idx < kinds.length; idx++) {
+      const a = order[idx], b = order[idx + 1], A = N[a], B = N[b], k = kinds[idx];
+      if (k === 'mesh' || k === 'belt' || k === 'chain') state.gearLinks.push({ a, b, kind: k });
+      if (B.locked) { placed.add(b); continue; }
+      if (k === 'coax') { B.x = A.x; B.y = A.y; placed.add(b); continue; }
+      const dist = nodeR(A) + nodeR(B) + (k === 'mesh' ? 0 : (k === 'none' ? 30 : 40));
+      // 往右排；會撞到已經放好的物件就轉 45° 再試
+      for (let tries = 0; tries < 8; tries++) {
+        const ang = (tries % 2 ? 1 : -1) * Math.ceil(tries / 2) * Math.PI / 4;
+        const x = A.x + Math.cos(ang) * dist, y = A.y - Math.sin(ang) * dist;
+        const ok = [...placed].every(p => p === a || isCoax(N[p], A) || Math.hypot(N[p].x - x, N[p].y - y) >= nodeR(N[p]) + nodeR(B) + 2);
+        if (ok || tries === 7) { B.x = +x.toFixed(2); B.y = +y.toFixed(2); break; }
+      }
+      placed.add(b);
+    }
+  }
+  function moveChainItem(from, to) {
+    if (!gearChain || from === to || to < 0 || to >= gearChain.order.length) return;
+    const order = gearChain.order.slice(), kinds = gearChain.kinds.slice();
+    const [m] = order.splice(from, 1);
+    order.splice(to, 0, m);
+    // 連接方式跟著位置走；新的相鄰組合不合用時，自動換成合用的方式
+    const fixed = order.slice(1).map((j, k) => {
+      const prev = kinds[k] || 'none';
+      const A = state.gearNodes[order[k]], B = state.gearNodes[j];
+      if (prev === 'coax' || prev === 'none') return prev;
+      if (isGearType(A) && isGearType(B)) return 'mesh';
+      if (A.type === 'pulley' && B.type === 'pulley') return 'belt';
+      if (isSprocket(A) && isSprocket(B)) return 'chain';
+      return prev;
+    });
+    applyGearChain(order, fixed);
+    afterChainEdit();
+    const btn = document.querySelector(`#gearChainList [data-cact="${to < from ? 'up' : 'down'}"][data-pos="${to}"]`);
+    if (btn && !btn.disabled) btn.focus();
+  }
+  function afterChainEdit() {
+    renderGearItemCards();
+    updateAll();
+    recordHistory();
   }
 
   function renderIdlerCards() {
@@ -2441,6 +2631,9 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (state.mode === 3) {
+      renderGearChain();
+      const sb = document.getElementById('topbarSpecBadge');
+      if (sb) sb.textContent = ratioSpecText();
       const gSol = solveGearRatioSystem();
       lastGearSolve = gSol;
 
@@ -2452,7 +2645,7 @@ import { escapeHtml } from './ui/dom.js';
         ratioMain.textContent = '-- : --';
         ratioBadge.textContent = t('ratioStandby');
         ratioBadge.className = 'badge badge--warning';
-        const msg = gSol.reason === 'no_in_out' ? t('ratioNoInOut') : (gSol.reason === 'conflict' ? t('ratioConflict').replace('{n}', gSol.at + 1) : t('ratioUnconnected'));
+        const msg = gSol.reason === 'no_in_out' ? t('ratioNoInOut') : (gSol.reason === 'conflict' ? t('ratioConflict').replace('{n}', gSol.at + 1) : gSol.reason === 'badLink' ? t('ratioBadLink') : t('ratioUnconnected'));
         ratioSub.textContent = msg;
 
         stTitle.textContent = t('navMode3');
@@ -2798,18 +2991,21 @@ import { escapeHtml } from './ui/dom.js';
       ? `#0${idx + 1} ${customName} (${node.teeth}T)`
       : `#0${idx + 1} ${typeName} ${node.teeth}T`;
     const yPos = c.y - outerR - 10 - labelOffset * 18;
+    // 名稱平常隱藏（避免互相重疊），滑鼠停在上面、或在清單裡展開這個物件時才顯示；輸入／輸出標籤一直顯示
+    const showName = view.hoverGearIdx === idx || view.hoverCenterIdx === idx || gearExpanded === idx || view.ctxTargetGearIdx === idx;
 
     ctx.save();
     ctx.font = `600 11.5px ${paint.font}`;
     ctx.textAlign = 'center';
-    const textW = ctx.measureText(baseText).width;
-    ctx.fillStyle = alpha('bg', 0.78);
-    ctx.beginPath();
-    ctx.roundRect(c.x - textW / 2 - 5, yPos - 12, textW + 10, 16, 4);
-    ctx.fill();
-
-    ctx.fillStyle = paint.text;
-    ctx.fillText(baseText, c.x, yPos);
+    if (showName) {
+      const textW = ctx.measureText(baseText).width;
+      ctx.fillStyle = alpha('bg', 0.78);
+      ctx.beginPath();
+      ctx.roundRect(c.x - textW / 2 - 5, yPos - 12, textW + 10, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = paint.text;
+      ctx.fillText(baseText, c.x, yPos);
+    }
 
     if (node.role === 'input' || node.role === 'output') {
       const roleStr = node.role === 'input' ? t('roleInputTag') : t('roleOutputTag');
@@ -2831,40 +3027,27 @@ import { escapeHtml } from './ui/dom.js';
     ctx.restore();
   }
 
+  // 鏈條規格（與 multi-core 的 CHAIN25 / CHAIN35 相同）
+  const RATIO_CHAIN = {
+    sprocket25: { pitch: 6.35, rollerD: 3.302, plateH: 5.842 },
+    sprocket35: { pitch: 9.525, rollerD: 5.08, plateH: 8.839 }
+  };
   function drawGearRatioMode() {
+    // 先算每條皮帶／鏈條的節線與帶齒／滾子位置，輪子的齒溝要對齊它們
+    const toS = (x, y) => w2s(x, y);
+    const loops = [];
+    const marksByNode = state.gearNodes.map(() => []);
     state.gearLinks.forEach(lk => {
-      const na = state.gearNodes[lk.a];
-      const nb = state.gearNodes[lk.b];
-      if (!na || !nb) return;
-      const pa = w2s(na.x, na.y);
-      const pb = w2s(nb.x, nb.y);
-
-      if (lk.kind === 'belt' || lk.kind === 'chain') {
-        const ra = nodeR(na);
-        const rb = nodeR(nb);
-        const seg1 = getTangent({ x: na.x, y: na.y, r: ra, s: 1 }, { x: nb.x, y: nb.y, r: rb, s: 1 });
-        const seg2 = getTangent({ x: nb.x, y: nb.y, r: rb, s: 1 }, { x: na.x, y: na.y, r: ra, s: 1 });
-        ctx.save();
-        ctx.setLineDash(lk.kind === 'chain' ? [2, 3] : [7, 4]);
-        ctx.lineWidth = lk.kind === 'chain' ? 3 : 2;
-        ctx.strokeStyle = lk.kind === 'chain' ? paint.text : paint.belt;
-        [seg1, seg2].forEach(s => {
-          if (!s) return;
-          const t1 = w2s(s.t1x, s.t1y), t2 = w2s(s.t2x, s.t2y);
-          ctx.beginPath(); ctx.moveTo(t1.x, t1.y); ctx.lineTo(t2.x, t2.y); ctx.stroke();
-        });
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = lk.kind === 'mesh' ? paint.success : paint.primary;
-      ctx.beginPath();
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
-      ctx.stroke();
-      ctx.restore();
+      const na = state.gearNodes[lk.a], nb = state.gearNodes[lk.b];
+      if (!na || !nb || (lk.kind !== 'belt' && lk.kind !== 'chain')) return;
+      const pts = twoWheelLoop({ x: na.x, y: na.y, r: nodeR(na) }, { x: nb.x, y: nb.y, r: nodeR(nb) });
+      if (!pts) return;
+      const spec = lk.kind === 'chain' ? RATIO_CHAIN[na.type] || RATIO_CHAIN.sprocket25 : null;
+      const pitch = spec ? spec.pitch : PITCH;
+      const detail = pitch * view.scale >= (spec ? 5 : 4);
+      const marks = detail ? (spec ? placeByChord(pts, pitch, 4000) : placeByArc(pts, pitch)) : [];
+      marksByNode[lk.a].push(...marks); marksByNode[lk.b].push(...marks);
+      loops.push({ lk, pts, spec, detail });
     });
 
     const drawOrder = state.gearNodes
@@ -2896,16 +3079,45 @@ import { escapeHtml } from './ui/dom.js';
         drawToothedGear(node, idx, isHover, isCenterHover, labelOffsets[idx], baseLabelRPx);
       } else {
         const c = w2s(node.x, node.y);
-        drawPulley(
-          { x: node.x, y: node.y, teeth: node.teeth, drawR: r, role: 'out' },
-          '',
-          isHover,
-          true,
-          isCenterHover,
-          isSprocket(node) ? paint.muted : paint.info
-        );
+        const spec = RATIO_CHAIN[node.type];
+        const pitch = spec ? spec.pitch : PITCH;
+        const detail = pitch * view.scale >= (spec ? 5 : 4);
+        const phase = phaseFrom(marksByNode[idx], node.x, node.y, r);
+        ctx.save();
+        if (detail) {
+          if (spec) tracePoly(ctx, sprocketOutline(node.teeth, r, (pitch * (0.6 + 1 / Math.tan(Math.PI / node.teeth))) / 2, spec.rollerD, phase), node.x, node.y, toS);
+          else tracePoly(ctx, htdPulleyOutline(node.teeth, r - 0.5715, phase), node.x, node.y, toS);
+        } else {
+          ctx.beginPath(); ctx.arc(c.x, c.y, r * view.scale, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = spec ? paint.surface2 : alpha('primary', 0.16);
+        ctx.fill();
+        ctx.lineWidth = isHover ? 2.5 : 1.5;
+        ctx.strokeStyle = isHover ? paint.primary : (spec ? paint.muted : paint.primary);
+        ctx.stroke();
+        // 軸孔（六角）
+        const hexR = Math.min(r * view.scale * 0.3, Math.max(6 * view.scale, 7));
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3 + Math.PI / 6; ctx[k ? 'lineTo' : 'moveTo'](c.x + Math.cos(a) * hexR, c.y + Math.sin(a) * hexR); }
+        ctx.closePath(); ctx.fillStyle = paint.bg; ctx.fill();
+        ctx.restore();
+        drawCenterMarker(c, isCenterHover);
         drawGearNodeLabels(node, idx, c, baseLabelRPx, labelOffsets[idx]);
       }
+    });
+
+    // 皮帶、鏈條畫在輪子上面：放大時畫齒／鏈板與滾子，縮小時畫一條節線
+    loops.forEach(({ lk, pts, spec, detail }) => {
+      if (detail && spec) { drawChain(ctx, pts, spec, view.scale, toS, paint, 4000); return; }
+      if (detail) { drawBelt(ctx, pts, view.scale, toS, paint); return; }
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach((p, k) => { const q = toS(p.x, p.y); ctx[k ? 'lineTo' : 'moveTo'](q.x, q.y); });
+      ctx.closePath();
+      ctx.strokeStyle = spec ? paint.muted : paint.primary;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
     });
 
     if (view.linkingFromGearIdx >= 0) {
@@ -3255,7 +3467,8 @@ import { escapeHtml } from './ui/dom.js';
       teeth: Math.max(6, Math.min(400, Math.round(+n.teeth) || 18)),
       type: GEAR_NODE_TYPES.includes(n.type) ? n.type : 'gear',
       role: ['input', 'output'].includes(n.role) ? n.role : 'none',
-      x: Math.max(-5000, Math.min(5000, +n.x || 0)), y: Math.max(-5000, Math.min(5000, +n.y || 0)), phase: +n.phase || 0
+      x: Math.max(-5000, Math.min(5000, +n.x || 0)), y: Math.max(-5000, Math.min(5000, +n.y || 0)), phase: +n.phase || 0,
+      locked: !!n.locked
     }));
     const links = (Array.isArray(d.gearLinks) ? d.gearLinks : [])
       .filter(l => l && Number.isInteger(l.a) && Number.isInteger(l.b) && l.a >= 0 && l.b >= 0 && l.a < nodes.length && l.b < nodes.length && l.a !== l.b)
@@ -3336,7 +3549,7 @@ import { escapeHtml } from './ui/dom.js';
     if (CALC_MODES[state.mode]) { calcs.shareCode(); return; }
     if (state.mode !== 3) return;
     const payload = {
-      gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2) })),
+      gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2), locked: !!n.locked || undefined })),
       gearLinks: state.gearLinks.map(l => ({ a: l.a, b: l.b, kind: l.kind }))
     };
     showCodeDialog(await encodeCode('G', payload), t, showToast);
@@ -3587,6 +3800,76 @@ import { escapeHtml } from './ui/dom.js';
     recordHistory();
   });
 
+  document.getElementById('gearItemList').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-gact]');
+    if (!btn) return;
+    const i = +btn.dataset.gidx;
+    const node = state.gearNodes[i];
+    if (!node) return;
+    if (btn.dataset.gact === 'toggle') {
+      if (gearAllOpen) { gearAllOpen = false; gearExpanded = i; } else gearExpanded = gearExpanded === i ? -1 : i;
+      renderGearItemCards();
+      draw();
+      document.querySelector(`#gearItemList button[data-gact="toggle"][data-gidx="${i}"]`)?.focus();
+    } else if (btn.dataset.gact === 'lock') {
+      node.locked = !node.locked;
+      renderGearItemCards();
+      recordHistory();
+      document.querySelector(`#gearItemList button[data-gact="lock"][data-gidx="${i}"]`)?.focus();
+    }
+  });
+  document.getElementById('btnGearExpandAll').addEventListener('click', () => {
+    gearAllOpen = !gearAllOpen;
+    if (!gearAllOpen) gearExpanded = -1;
+    renderGearItemCards();
+  });
+  const chainBox = document.getElementById('gearChainList');
+  chainBox.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-cact]');
+    if (!btn) return;
+    const pos = +btn.dataset.pos;
+    moveChainItem(pos, btn.dataset.cact === 'up' ? pos - 1 : pos + 1);
+  });
+  chainBox.addEventListener('change', e => {
+    const sel = e.target.closest('select[data-ckind]');
+    if (!sel || !gearChain) return;
+    const kinds = gearChain.kinds.slice();
+    kinds[+sel.dataset.ckind] = sel.value;
+    applyGearChain(gearChain.order, kinds);
+    afterChainEdit();
+    document.getElementById(sel.id)?.focus();
+  });
+  // 拖曳排序（滑鼠）；觸控或鍵盤用上下按鈕
+  chainBox.addEventListener('dragstart', e => {
+    const li = e.target.closest('.gear-chain-item');
+    if (!li) return;
+    chainDrag = { from: +li.dataset.pos };
+    li.classList.add('is-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', li.dataset.pos); } catch (_) { /* 略過 */ }
+  });
+  chainBox.addEventListener('dragover', e => {
+    if (!chainDrag) return;
+    e.preventDefault();
+    const li = e.target.closest('.gear-chain-item');
+    chainBox.querySelectorAll('.gear-chain-item').forEach(x => x.classList.remove('is-drop-before', 'is-drop-after'));
+    if (!li) return;
+    const r = li.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    li.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+    let to = +li.dataset.pos + (after ? 1 : 0);
+    if (to > chainDrag.from) to--;
+    chainDrag.to = to;
+  });
+  const endChainDrag = () => {
+    if (!chainDrag) return;
+    const { from, to } = chainDrag;
+    chainDrag = null;
+    if (to !== undefined && to !== from) moveChainItem(from, to); else renderGearChain();
+  };
+  chainBox.addEventListener('drop', e => { e.preventDefault(); endChainDrag(); });
+  chainBox.addEventListener('dragend', endChainDrag);
+
   document.getElementById('gearItemList').addEventListener('input', e => {
     const tEl = e.target;
     const idx = parseInt(tEl.dataset.gidx, 10);
@@ -3622,26 +3905,6 @@ import { escapeHtml } from './ui/dom.js';
         updateAll();
         scheduleInputHistory();
       }
-    } else if (tEl.classList.contains('gear-link-sel')) {
-      // 鍵盤替代：不用拖拉也能建立傳動
-      if (tEl.value === '') return;
-      linkGearNodes(idx, +tEl.value);
-      renderGearItemCards();
-      updateAll();
-      recordHistory();
-      document.getElementById(`gearLink_${idx}`)?.focus();
-    } else if (tEl.classList.contains('gear-coax-sel')) {
-      if (tEl.value === '') {
-        // 取消同軸：往旁邊移開
-        if (state.gearNodes.some((o, j) => j !== idx && Math.hypot(o.x - node.x, o.y - node.y) < 1)) node.x += nodeR(node) * 2 + 15;
-      } else {
-        const o = state.gearNodes[+tEl.value];
-        if (o) { node.x = o.x; node.y = o.y; showToast(t('toastCoaxial')); }
-      }
-      renderGearItemCards();
-      updateAll();
-      recordHistory();
-      document.getElementById(`gearCoax_${idx}`)?.focus();
     } else if (tEl.classList.contains('gear-type-sel')) {
       const wasGear = isGearType(node);
       node.type = tEl.value;
@@ -4024,6 +4287,10 @@ import { escapeHtml } from './ui/dom.js';
           draw();
           return;
         } else {
+          if (state.gearNodes[hit.idx].locked) {
+            showToast(t('gearLockedNoMove').replace('{n}', hit.idx + 1));
+            return;
+          }
           view.draggingGearBodyIdx = hit.idx;
           return;
         }

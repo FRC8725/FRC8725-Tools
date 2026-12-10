@@ -337,10 +337,21 @@
             <div class="card card--flush">
               <div class="card-head">
                 <h2 id="gearCard2Title">2. 各物件齒數與類型設定</h2>
-                <span class="tag" id="gearCard2Tag">右鍵設輸入/輸出</span>
+                <button type="button" class="button button--sm button--ghost" id="btnGearExpandAll">全部展開</button>
               </div>
               <div class="card-body">
-                <div id="gearItemList"></div>
+                <div id="gearItemList" class="mb-wheel-list"></div>
+              </div>
+            </div>
+            <!-- Card 3: 連接順序（拖曳排序、選連接方式、錯誤提示） -->
+            <div class="card card--flush">
+              <div class="card-head">
+                <h2 id="gearCard3Title">3. 連接順序</h2>
+              </div>
+              <div class="card-body">
+                <p class="mb-note" id="gearChainHelp">從輸入排到輸出。拖曳左邊的把手（或用上下按鈕）改順序，中間的選單選連接方式。</p>
+                <ol id="gearChainList" class="gear-chain-list"></ol>
+                <div id="gearChainErrors" role="status" aria-live="polite"></div>
               </div>
             </div>
           </div>
