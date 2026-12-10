@@ -607,7 +607,9 @@
   .checkbox { min-height: 44px; align-items: center; }
   /* 對話框按鈕、輸入框、下拉選單、滑桿也要至少 44px 好點 */
   .dialog .button, dialog .button, #dialog-root .button { min-height: var(--control-height-touch); }
-  .input-wrap input, .input-wrap select, .select-wrap select, .input-wrap { min-height: var(--control-height-touch); }
+  .dialog .icon-button, dialog .icon-button, #dialog-root .icon-button { min-height: var(--control-height-touch); min-width: var(--control-height-touch); }
+  .input-wrap input, .input-wrap select, .select-wrap select { min-height: var(--control-height-touch); }
+  .input-wrap { min-height: calc(var(--control-height-touch) + 2px); }
   input[type="range"] { min-height: var(--control-height-touch); }
   .checkbox input { margin-top: 0; }
 }
@@ -669,6 +671,11 @@
 }
 .mb-fix-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mb-fix-row .mb-note { flex: 1 1 200px; }
+.mb-improve { display: flex; flex-direction: column; gap: var(--space-2); }
+.mb-improve-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.mb-improve-body[hidden] { display: none; }
+.mb-improve-list { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
+.mb-improve-list li { display: flex; flex-direction: column; gap: var(--space-1); }
 .button[hidden] { display: none; }
 
 /* ---------- 首頁 ---------- */

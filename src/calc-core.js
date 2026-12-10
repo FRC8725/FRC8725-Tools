@@ -71,6 +71,7 @@ export function simElevator(p) {
   const holdI = (m * G * r * k) / (p.motors * mm.kt * p.ratio * eff);
   const vFree = (mm.kv * p.volts * r * k) / p.ratio;
   const res = { stallKg, holdI, startI: f0.I, vFree, time: NaN, vMax: 0, peakI: f0.I, reached: false, pts: [] };
+  if (!(travel > 0)) { res.reached = true; res.time = 0; res.pts.push([0, 0, 0]); return res; }
   if (f0.F <= m * G) return res;
   // 隱式（線性化）尤拉法：減速比很高時馬達阻尼項很硬，顯式積分會發散。
   // 步長依預估時間自動調整，最長模擬 max(8 s, 20 × 行程 ÷ 空載速度)。
@@ -121,6 +122,7 @@ export function simArm(p) {
   const holdI = gMax / (p.motors * mm.kt * p.ratio * eff);
   const stallTorque = p.motors * mm.kt * motorCurrent(mm, 0, p.volts, p.limit) * p.ratio * eff;
   const res = { gMax, holdI, stallTorque, time: NaN, wMax: 0, reached: false, pts: [] };
+  if (!(span > 1e-9)) { res.reached = true; res.time = 0; res.pts.push([0, p.start, 0]); return res; }
   // 隱式（線性化）尤拉法，理由同電梯
   let u = 0, w = 0, t = 0;
   const wFree = (mm.kv * p.volts) / p.ratio;
@@ -257,8 +259,9 @@ export function armSpring(p, F1) {
   const lExt = p.extLen / 1000, stroke = p.stroke / 1000;
   const pts = [];
   let lMin = Infinity, lMax = -Infinity;
-  for (let i = 0; i <= 90; i++) {
-    const deg = p.minAng + ((p.maxAng - p.minAng) * i) / 90;
+  const NS = 360; // 取樣點夠密，才不會漏掉力矩或長度的極值
+  for (let i = 0; i <= NS; i++) {
+    const deg = p.minAng + ((p.maxAng - p.minAng) * i) / NS;
     const th = (deg * Math.PI) / 180;
     const ax = a * Math.cos(th + phi), ay = a * Math.sin(th + phi);
     const dx = ax - bx, dy = ay - by;

@@ -276,10 +276,12 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       <tbody>${rows.map((r, i) => `<tr${i === hi ? ' class="calc-row-hi"' : ''}>${r.map(c => `<td class="num">${escapeHtml(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
 
+  let mechGen = 0;
   function compute() {
     const v = V();
+    if (cur !== 'mech') mechGen++;
     const out = { gearcd: computeGear, mech: computeMech, tip: computeTip, spring: computeSpring }[cur](v);
-    chart(out.chart);
+    if (!out.async) chart(out.chart);
   }
 
   function computeGear(v) {
@@ -364,47 +366,65 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       ]);
       if (!r.reached) w.push({ level: 'danger', text: t(r.timeout ? 'c_mech_slowWarn' : 'c_mech_cantElev') });
     }
+    if (arm && p.start === p.end) w.push({ level: 'warning', text: t('c_mech_sameAngle') });
     if (r.reached) w.push({ level: 'ok', text: t('c_mech_timeNote') });
     if (r.holdI > 40) w.push({ level: 'warning', text: fmt(t('c_mech_hotHold'), { a: f(r.holdI, 0) }) });
-    // 齒比掃描：找最快的齒比
-    const rows = [];
-    const sweep = [];
-    let best = null;
+    // 齒比掃描：找最快的齒比。要跑兩百多次模擬，分批在背景做，避免卡住輸入。
     const base = p.ratio;
-    // 先在很寬的範圍（1:1 ～ 400:1，對數）找最快齒比，再細找
+    const gen = ++mechGen;
+    warns(w.concat([{ level: 'ok', text: t('c_mech_sweeping') }]));
+    table('', [], [], -1);
     const lo0 = 1, hi0 = 400;
-    for (let i = 0; i <= 120; i++) {
+    const jobs = [];
+    let best = null;
+    const sweep = [], rows = [];
+    // 第一段：很寬的範圍（1:1 ～ 400:1，對數）找最快齒比
+    for (let i = 0; i <= 120; i++) jobs.push(() => {
       const g = lo0 * Math.pow(hi0 / lo0, i / 120);
       const q = sim({ ...p, ratio: g });
       if (q.reached && (!best || q.time < best.time)) best = { g, time: q.time };
-    }
-    if (best) {
-      for (let i = -20; i <= 20; i++) {
-        const g = best.g * Math.pow(1.06, i / 10);
-        const q = sim({ ...p, ratio: g });
-        if (q.reached && q.time < best.time) best = { g, time: q.time };
-      }
-    }
-    const lo = Math.max(1, Math.min(base / 3, best ? best.g / 1.5 : base / 3)), hi = Math.max(base * 3, best ? best.g * 1.5 : base * 3);
-    for (let i = 0; i <= 60; i++) {
+    });
+    // 第二段：在最快附近細找
+    for (let i = -20; i <= 20; i++) jobs.push(() => {
+      if (!best) return;
+      const g = (best.g0 || (best.g0 = best.g)) * Math.pow(1.06, i / 10);
+      const q = sim({ ...p, ratio: g });
+      if (q.reached && q.time < best.time) best = { g, time: q.time, g0: best.g0 };
+    });
+    // 第三段：畫曲線＋表格
+    let lo = 1, hi = 1;
+    jobs.push(() => {
+      lo = Math.max(1, Math.min(base / 3, best ? best.g / 1.5 : base / 3));
+      hi = Math.max(base * 3, best ? best.g * 1.5 : base * 3);
+    });
+    for (let i = 0; i <= 60; i++) jobs.push(() => {
       const g = lo * Math.pow(hi / lo, i / 60);
       const q = sim({ ...p, ratio: g });
       sweep.push([g, q.reached ? q.time : NaN]);
-    }
-    [base / 2, base / 1.5, base / 1.25, base, base * 1.25, base * 1.5, base * 2].forEach(g => {
+    });
+    [base / 2, base / 1.5, base / 1.25, base, base * 1.25, base * 1.5, base * 2].forEach(g => jobs.push(() => {
       const q = sim({ ...p, ratio: g });
       rows.push([`${f(g, 2)} : 1`, q.reached ? `${f(q.time, 2)} s` : (q.timeout ? t('c_mech_tooSlow') : t('c_cant')), `${f(q.holdI, 1)} A`, arm ? `${f(q.stallTorque / Math.max(q.gMax, 1e-9), 2)}×` : `${f(q.stallKg / Math.max(p.mass, 1e-9), 2)}×`]);
-    });
-    if (best) w.push({ level: 'ok', text: fmt(t('c_mech_best'), { g: f(best.g, 2), s: f(best.time, 2) }) });
-    warns(w);
-    table(t('c_mech_ratioTable'), [t('c_mech_ratio'), t('c_mech_time'), t('c_mech_hold'), t('c_mech_margin')], rows, 3);
-    return {
-      chart: {
+    }));
+    const finish = () => {
+      if (best) w.push({ level: 'ok', text: fmt(t('c_mech_best'), { g: f(best.g, 2), s: f(best.time, 2) }) });
+      warns(w);
+      table(t('c_mech_ratioTable'), [t('c_mech_ratio'), t('c_mech_time'), t('c_mech_hold'), t('c_mech_margin')], rows, 3);
+      chart({
         title: t('c_mech_chart'), xLabel: t('c_mech_ratio'), yLabel: 's',
         series: [{ pts: sweep.filter(x => Number.isFinite(x[1])), color: 'primary' }],
         marks: [{ x: base, label: `${f(base, 2)}:1` }].concat(best ? [{ x: best.g, label: `best ${f(best.g, 2)}:1`, color: 'success' }] : [])
-      }
+      });
     };
+    let k = 0;
+    const step = () => {
+      if (gen !== mechGen || cur !== 'mech' || root.hidden) return; // 輸入又改了或離開頁面：放棄這一輪
+      const t0 = performance.now();
+      while (k < jobs.length && performance.now() - t0 < 12) jobs[k++]();
+      if (k < jobs.length) setTimeout(step, 0); else finish();
+    };
+    setTimeout(step, 0);
+    return { chart: null, async: true };
   }
 
   function comFor(v, ext) {
@@ -515,6 +535,13 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       table(t('c_spring_countTable'), [t('c_spring_count'), t('c_spring_total'), t('c_spring_residual'), t('c_spring_pct')], rows, Math.min(2, n - 1));
       return { chart: null };
     }
+    if (!(v.stroke < v.extLen) || v.minAng === v.maxAng) {
+      const msg = t(v.minAng === v.maxAng ? 'c_spring_badAngles' : 'c_spring_badStroke');
+      tiles([{ label: t('c_spring_best'), tag: '!', tagClass: 'badge badge--danger', value: '—', note: msg }]);
+      warns([{ level: 'danger', text: msg }]);
+      table('', [], [], -1);
+      return { chart: null };
+    }
     const r = armSpring(v, v.force);
     tiles([
       { label: t('c_spring_best'), tag: 'GAS', value: `${f(r.best, 0)} N`, note: `${f(r.best / LBF, 1)} lbf · ${t('c_spring_using')} ${f(r.use, 0)} N` },
@@ -524,7 +551,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     if (!r.lOk) w.push({ level: 'danger', text: t('c_spring_lenBad') });
     w.push({ level: 'ok', text: fmt(t('c_spring_reduce'), { p: f((1 - r.netMax / Math.max(r.gMax, 1e-9)) * 100, 0) }) });
     warns(w);
-    const rows = r.pts.filter((_, i) => i % 10 === 0).map(q => [`${f(q.deg, 0)}°`, f(-q.tg, 2), f(q.ts, 2), f(q.net, 2), `${f(q.l * 1000, 0)} mm`]);
+    const rows = r.pts.filter((_, i) => i % 40 === 0).map(q => [`${f(q.deg, 0)}°`, f(-q.tg, 2), f(q.ts, 2), f(q.net, 2), `${f(q.l * 1000, 0)} mm`]);
     table(t('c_spring_angleTable'), [t('c_spring_angle'), t('c_spring_tg'), t('c_spring_ts'), t('c_spring_net'), t('c_spring_lenCol')], rows);
     return {
       chart: {
@@ -649,7 +676,8 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     const k = el.dataset.k;
     if (!k || el.tagName !== 'INPUT') return;
     const n = parseFloat(el.value);
-    const ok = inRange(k, n);
+    const def = DEFS[cur].fields.find(x => x[0] === k);
+    const ok = inRange(k, n) && !(def && def[1] === 'int' && !Number.isInteger(n));
     markInvalid(el, !ok);
     if (!ok) return;
     vals[cur][k] = n;

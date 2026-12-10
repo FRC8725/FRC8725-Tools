@@ -1734,6 +1734,7 @@ import { escapeHtml } from './ui/dom.js';
         video: videoConstraints,
         audio: false
       });
+      if (state.mode !== 4) { stream.getTracks().forEach(tr => tr.stop()); return; }
       camState.activeStream = stream;
       camState.sourceMode = 'camera';
       camState.frozen = false;
@@ -3366,9 +3367,11 @@ import { escapeHtml } from './ui/dom.js';
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (CALC_MODES[state.mode] || state.mode === 0) return;
+      const tgt = e.target;
+      const tag = (tgt && tgt.tagName) || '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (tgt && tgt.isContentEditable)) return;
+      if (tgt && tgt.closest && tgt.closest('dialog, [role="dialog"]')) return;
       if (state.mode === 5) {
-        const tag = (e.target && e.target.tagName) || '';
-        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
         if (k === 'z') { e.preventDefault(); if (e.shiftKey) multi.redo(); else multi.undo(); }
         else if (k === 'y') { e.preventDefault(); multi.redo(); }
         return;
@@ -3384,6 +3387,10 @@ import { escapeHtml } from './ui/dom.js';
     }
   });
 
+  function focusMain() {
+    const mainEl = document.getElementById('main-content');
+    if (mainEl) requestAnimationFrame(() => mainEl.focus({ preventScroll: true }));
+  }
   function setMode(m, updateHash = true, saveHist = false) {
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
@@ -3594,20 +3601,20 @@ import { escapeHtml } from './ui/dom.js';
     if (m !== curM) setMode(m, m === 5 && location.hash !== '#/belt');
   });
 
-  document.getElementById('btnMode1').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(1, true, true); });
-  document.getElementById('btnMode2').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(2, true, true); });
-  document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); });
-  document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); });
-  document.getElementById('btnModeHome').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(0, true, false); });
+  document.getElementById('btnMode1').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(1, true, true); focusMain(); });
+  document.getElementById('btnMode2').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(2, true, true); focusMain(); });
+  document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); focusMain(); });
+  document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); focusMain(); });
+  document.getElementById('btnModeHome').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(0, true, false); focusMain(); });
   document.getElementById('homeView').addEventListener('click', e => {
     const a = e.target.closest('[data-home-go]');
     if (!a) return;
     e.preventDefault();
     location.hash = a.dataset.homeGo;
   });
-  document.getElementById('btnMode5').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(5, true, false); });
-  document.getElementById('btnModeChain').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(11, true, false); });
-  [6, 7, 8, 9].forEach(k => document.getElementById('btnMode' + k).addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(k, true, false); }));
+  document.getElementById('btnMode5').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(5, true, false); focusMain(); });
+  document.getElementById('btnModeChain').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(11, true, false); focusMain(); });
+  [6, 7, 8, 9].forEach(k => document.getElementById('btnMode' + k).addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(k, true, false); focusMain(); }));
 
   // 模式四：相機與齒數計數器事件綁定
   function toggleCamFreeze() {
@@ -4913,6 +4920,14 @@ import { escapeHtml } from './ui/dom.js';
   }
   renderIdlerCards();
   renderGearItemCards();
+  // 動態產生的純圖示按鈕也要有滑鼠提示（title 跟 aria-label 一樣）
+  const titleIconButtons = rootEl => {
+    const list = rootEl.matches && rootEl.matches('button[aria-label]') ? [rootEl] : [];
+    if (rootEl.querySelectorAll) list.push(...rootEl.querySelectorAll('button[aria-label]'));
+    list.forEach(el => { if (!el.title && !el.textContent.trim()) el.title = el.getAttribute('aria-label'); });
+  };
+  new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) titleIconButtons(n); })))
+    .observe(document.body, { childList: true, subtree: true });
   setMode(state.mode, state.mode === 5 && location.hash !== '#/belt', false);
   resetView();
   updateAll();

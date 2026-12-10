@@ -1144,10 +1144,19 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   document.getElementById('mbUndo').addEventListener('click', undo);
   warnEl.addEventListener('click', e => {
     if (e.target.closest('[data-autofix]')) autoFix();
-    else if (e.target.closest('[data-fixapply]') && pendingFix) applyPendingFix();
+    else if (e.target.closest('[data-improve-toggle]')) { improveOpen = !improveOpen; renderResults(); warnEl.querySelector('[data-improve-toggle]')?.focus(); }
     else if (e.target.closest('[data-reorder]')) { orderHint = null; update(); toast(t('mbReordered')); }
   });
-  document.getElementById('mbAutoFix').addEventListener('click', autoFix);
+  // 畫布上的按鈕：有錯誤就直接修；只有提醒時打開「改善提醒」說明（裡面的「一鍵修改」才會改）
+  document.getElementById('mbAutoFix').addEventListener('click', () => {
+    if (!fixing && sol && needsFix() && !fixTargets().danger) {
+      improveOpen = true; renderResults();
+      const tg = warnEl.querySelector('[data-improve-toggle]');
+      if (tg) { tg.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); tg.focus({ preventScroll: true }); }
+      return;
+    }
+    autoFix();
+  });
   document.getElementById('mbRedo').addEventListener('click', redo);
 
   // 全部展開／收起、左側面板收起
@@ -1312,7 +1321,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       warnEl.insertAdjacentHTML('afterbegin', `${fixRowHtml()}`);
     }
     if (fixNote && fixNote.key === JSON.stringify(state.wheels)) {
-      warnEl.insertAdjacentHTML('afterbegin', `<div class="callout callout--${fixNote.ok ? 'success' : (fixNote.ok === null ? 'warning' : 'info')} mb-warn">${escapeHtml(fixNote.text)}${fixNote.confirm && pendingFix ? `<div class="mb-fix-row"><button type="button" class="button button--sm" data-fixapply>${escapeHtml(t('mbFixApplyAnyway'))}</button></div>` : ''}</div>`);
+      warnEl.insertAdjacentHTML('afterbegin', `<div class="callout callout--${fixNote.ok ? 'success' : (fixNote.ok === null ? 'warning' : 'info')} mb-warn">${escapeHtml(fixNote.text)}</div>`);
     }
     syncFixButtons();
     const banner = document.getElementById('mbCanvasError');
@@ -1549,7 +1558,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     return out;
   }
 
-  let fixing = false, fixNote = null, fixCancel = false, pendingFix = null;
+  let fixing = false, fixNote = null, fixCancel = false, improveOpen = false;
   let fixMoveW = 0.4; // 移動距離的權重；只有提醒時加重，優先小幅移動
   let fixSnapLen = -1;
   const cancelled = () => fixCancel || (fixing && state.wheels.length !== fixSnapLen);
@@ -1646,14 +1655,6 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       // 修復期間使用者改過配置（或按了取消）就不套用，避免覆蓋新的編輯
       if (cancelled()) { toast(t('mbFixCancelled')); return; }
       if (JSON.stringify(state) !== startKey) { toast(t('mbFixAborted')); return; }
-      // 只有提醒、但修法要大改（某個輪子移動超過 20 mm 或要加惰輪）時，不自動套用，先說明再讓使用者決定
-      const bigMove = bestWs.some((w, i) => i < origin.length && Math.hypot(w.x - origin[i].x, w.y - origin[i].y) > 20) || bestWs.length > origin.length;
-      if (warnOnly && bigMove && !opts.force) {
-        pendingFix = { ws: clone(bestWs), newTeeth: best.newTeeth, key: startKey, tensionNote, targets };
-        const desc = bestWs.map((w, i) => i < origin.length ? (Math.hypot(w.x - origin[i].x, w.y - origin[i].y) >= 0.01 ? fmt(t('mbFixMoved'), { n: i + 1, d: fmtLen(Math.hypot(w.x - origin[i].x, w.y - origin[i].y)), x: fmtLen(w.x), y: fmtLen(w.y) }) : '') : fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(w.x), y: fmtLen(w.y) })).filter(Boolean).join('；');
-        showFixResult(null, fmt(t('mbFixBigConfirm'), { list: targets.items.join('；'), desc }), true);
-        return;
-      }
       // 套用：座標取到 0.001 mm
       bestWs.forEach(w => { w.x = +w.x.toFixed(3); w.y = +w.y.toFixed(3); delete w.added; });
       if (best.newTeeth) T().teeth = best.newTeeth;
@@ -1685,26 +1686,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       syncFixButtons();
     }
   }
-  // 要修的項目：錯誤（danger）優先；只有提醒時按鈕不上色、改叫「改善提醒」，並先列出會處理哪些提醒
-  function applyPendingFix() {
-    const p = pendingFix;
-    pendingFix = null;
-    if (!p || JSON.stringify(state) !== p.key) { toast(t('mbFixAborted')); return; }
-    const before = state.wheels.map(w => ({ x: w.x, y: w.y }));
-    p.ws.forEach(w => { w.x = +w.x.toFixed(3); w.y = +w.y.toFixed(3); delete w.added; });
-    if (p.newTeeth) T().teeth = p.newTeeth;
-    state.wheels = p.ws;
-    selected = -1;
-    renderTargetForm(); renderList(); view.fitted = false; update();
-    const parts = [];
-    p.ws.forEach((w, i) => { if (i >= before.length) parts.push(fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(w.x), y: fmtLen(w.y) })); else { const d = Math.hypot(w.x - before[i].x, w.y - before[i].y); if (d >= 0.01) parts.push(fmt(t('mbFixMoved'), { n: i + 1, d: fmtLen(d), x: fmtLen(w.x), y: fmtLen(w.y) })); } });
-    showFixResult(!needsFix(), fmt(t('mbFixWhy'), { list: p.targets.items.join('；') }) + ' ' + t('mbFixDone') + (parts.length ? '：' + parts.join('；') : '') + '。' + t('mbFixUndo'));
-  }
+  // 要修的項目：錯誤（danger）優先；只有提醒時是「改善提醒」，點開列出每項和建議做法
   function fixTargets() {
-    if (!sol) return { danger: false, items: [] };
-    if (!sol.valid) return { danger: true, items: [t('mbFixInvalid')] };
+    if (!sol) return { danger: false, items: [], tips: [] };
+    if (!sol.valid) return { danger: true, items: [t('mbFixInvalid')], tips: [] };
     const codes = ['notOnBelt', 'outsideNoContact', 'pathCrossed', 'lowMesh', 'noContact'];
-    const items = [], seen = new Set();
+    const items = [], tips = [], seen = new Set();
     let danger = false;
     sol.warnings.forEach(w => {
       if (FIX_UNFIXABLE.has(w.code)) return;
@@ -1712,20 +1699,29 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       if (x.level !== 'danger' && !codes.includes(w.code)) return;
       if (x.level === 'danger') danger = true;
       const plain = String(x.text).replace(/<[^>]*>/g, '').trim().replace(/[。.]+$/, '');
-      if (!seen.has(plain)) { seen.add(plain); items.push(plain); }
+      if (!seen.has(plain)) { seen.add(plain); items.push(plain); tips.push({ text: plain, tip: codes.includes(w.code) ? t('mbTip_' + w.code) : '' }); }
     });
-    if (T().mode === 'teeth' && T().teeth > 0 && Math.abs(sol.totalLen - targetLen()) > 0.05) items.push(fmt(t('mbFixNotTensioned'), { n: T().teeth }).replace(/[。.]+$/, ''));
-    return { danger, items };
+    if (T().mode === 'teeth' && T().teeth > 0 && Math.abs(sol.totalLen - targetLen()) > 0.05) {
+      const x = fmt(t('mbFixNotTensioned'), { n: T().teeth }).replace(/[。.]+$/, '');
+      items.push(x); tips.push({ text: x, tip: t('mbTip_tension') });
+    }
+    return { danger, items, tips };
   }
   function fixRowHtml() {
     const ft = fixTargets();
-    const label = ft.danger ? t('mbAutoFix') : t('mbImprove');
-    const hint = ft.danger ? t('mbAutoFixHint') : fmt(t('mbImproveHint'), { list: ft.items.join('；') });
-    return `<div class="mb-fix-row"><button type="button" class="button button--sm${ft.danger ? ' button--primary' : ''}" data-autofix>${escapeHtml(label)}</button>${sol && sol.autoDiffers ? `<button type="button" class="button button--sm" data-reorder title="${escapeHtml(t('mbReorderHint'))}">${escapeHtml(t('mbReorder'))}</button>` : ''}<span class="mb-note">${escapeHtml(hint)}</span></div>`;
+    const reorder = sol && sol.autoDiffers ? `<button type="button" class="button button--sm" data-reorder title="${escapeHtml(t('mbReorderHint'))}">${escapeHtml(t('mbReorder'))}</button>` : '';
+    if (ft.danger) {
+      return `<div class="mb-fix-row"><button type="button" class="button button--sm button--primary" data-autofix>${escapeHtml(t('mbAutoFix'))}</button>${reorder}<span class="mb-note">${escapeHtml(t('mbAutoFixHint'))}</span></div>`;
+    }
+    // 只有提醒：收合的「改善提醒」，點開才列出哪裡可以改善，按「一鍵修改」直接套用
+    const list = ft.tips.map(x => `<li><span>${escapeHtml(x.text)}</span>${x.tip ? `<span class="mb-note">${escapeHtml(x.tip)}</span>` : ''}</li>`).join('');
+    return `<div class="mb-improve"><div class="mb-fix-row"><button type="button" class="button button--sm" data-improve-toggle aria-expanded="${improveOpen}" aria-controls="mbImproveBody">${escapeHtml(fmt(t('mbImproveCount'), { n: ft.tips.length }))}</button>${reorder}</div>`
+      + `<div class="mb-improve-body" id="mbImproveBody"${improveOpen ? '' : ' hidden'}><ul class="mb-improve-list">${list}</ul>`
+      + `<div class="mb-fix-row"><button type="button" class="button button--sm" data-autofix>${escapeHtml(t('mbImproveApply'))}</button><span class="mb-note">${escapeHtml(t('mbImproveHint'))}</span></div></div></div>`;
   }
-  function showFixResult(ok, text, confirm = false) {
-    if (!confirm) pendingFix = null;
-    fixNote = { ok, text, confirm, key: JSON.stringify(state.wheels) };
+  function showFixResult(ok, text) {
+    fixNote = { ok, text, key: JSON.stringify(state.wheels) };
+    improveOpen = false;
     renderResults();
     toast(text);
   }
@@ -1736,7 +1732,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       b.disabled = fixing ? fixCancel : !need;
       // 有錯誤才上主色；只有提醒或沒問題時是一般按鈕
       b.classList.toggle('button--primary', danger);
-      if (!fixing) b.textContent = need && !danger ? t('mbImprove') : t('mbAutoFix');
+      if (b.id === 'mbAutoFix') {
+        // 畫布上的按鈕：沒有可修或可改善的就不顯示
+        b.hidden = !need && !fixing;
+        if (!fixing) b.textContent = danger ? t('mbAutoFix') : t('mbImprove');
+        if (!fixing) b.disabled = !need;
+      } else if (!fixing) b.textContent = danger ? t('mbAutoFix') : t('mbImproveApply');
     });
   }
 
