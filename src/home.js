@@ -28,10 +28,6 @@ export function createHome({ t }) {
           <ul class="home-facts">
             ${['2026', '2025', '2024', '2023', '2022'].map(y => `<li>${escapeHtml(t('homeFact' + y))}</li>`).join('')}
           </ul>
-          <p class="home-source">${escapeHtml(t('homeFactsSource'))}
-            <a href="https://frc-events.firstinspires.org/team/8725" target="_blank" rel="noopener">FRC Events</a> ·
-            <a href="https://www.thebluealliance.com/team/8725" target="_blank" rel="noopener">The Blue Alliance</a> ·
-            <a href="https://frc8725misty.blogspot.com/" target="_blank" rel="noopener">Blog</a></p>
           <p class="home-placeholder">${escapeHtml(t('homeTeamPlaceholder'))}</p>
         </div>
       </section>
