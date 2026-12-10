@@ -22,9 +22,24 @@ async function deflate(str) {
   const cs = new Blob([new TextEncoder().encode(str)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(cs).arrayBuffer());
 }
+// 代碼長度與解壓後大小都有上限，避免惡意代碼（壓縮炸彈）把頁面卡死
+const MAX_CODE_CHARS = 200000;
+const MAX_JSON_BYTES = 1000000;
 async function inflate(bytes) {
-  const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new TextDecoder().decode(await new Response(ds).arrayBuffer());
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_JSON_BYTES) { try { await reader.cancel(); } catch (_) { /* 略過 */ } throw new Error('too large'); }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  return new TextDecoder().decode(all);
 }
 function bytesToB64u(bytes) {
   let bin = '';
@@ -48,6 +63,7 @@ export async function encodeCode(kind, obj) {
 // 接受代碼本身、含代碼的分享連結，或舊版連結；回傳 { kind: 'B'|'G', data } 或 null
 export async function decodeCode(text) {
   const raw = String(text || '').trim();
+  if (raw.length > MAX_CODE_CHARS) return null;
   const m = raw.match(/8725([BGC])1([zj])\.([A-Za-z0-9_-]+)/);
   try {
     if (m) {

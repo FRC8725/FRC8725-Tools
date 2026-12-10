@@ -390,6 +390,30 @@ import { escapeHtml } from './ui/dom.js';
     });
   }
 
+  // 建立兩個物件之間的傳動（畫布拉線與卡片上的「連接到」共用）；回傳是否成功
+  function linkGearNodes(srcIdx, dstIdx) {
+    const nA = state.gearNodes[srcIdx], nB = state.gearNodes[dstIdx];
+    if (!nA || !nB || srcIdx === dstIdx) return false;
+    if (isGearType(nA) && isGearType(nB) && gearDP(nA) !== gearDP(nB)) { showToast(t('toastDpMismatch'), true); return false; }
+    if (nA.type !== nB.type) { showToast(t('errPulleyGearLink'), true); return false; }
+    state.gearLinks = state.gearLinks.filter(
+      lk => !((lk.a === srcIdx && lk.b === dstIdx) || (lk.a === dstIdx && lk.b === srcIdx))
+    );
+    if (Math.hypot(nA.x - nB.x, nA.y - nB.y) < 1.0) nB.x += nodeR(nA) + nodeR(nB) + 15;
+    if (nA.type === 'pulley') {
+      state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'belt' });
+      showToast(t('toastBeltLinked'));
+    } else if (isSprocket(nA)) {
+      state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'chain' });
+      showToast(t('toastChainLinked'));
+    } else {
+      state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'mesh' });
+      snapTwoGearsToMesh(srcIdx, dstIdx);
+      showToast(t('toastGearMeshed'));
+    }
+    return true;
+  }
+
   function solveGearRatioSystem() {
     const n = state.gearNodes.length;
     const inputIdx = state.gearNodes.findIndex(it => it.role === 'input');
@@ -418,6 +442,23 @@ import { escapeHtml } from './ui/dom.js';
       adj[lk.a].push({ to: lk.b, speedMult: na.teeth / nb.teeth, dirMult: dir, kind: lk.kind });
       adj[lk.b].push({ to: lk.a, speedMult: nb.teeth / na.teeth, dirMult: dir, kind: lk.kind });
     });
+
+    // 先檢查迴路是否矛盾：整個連通區塊傳一次轉速，同一個物件從兩條路得到不同轉速或方向就是卡死的機構
+    {
+      const sp = new Array(n).fill(null);
+      sp[inputIdx] = { s: 1, d: 1 };
+      const q = [inputIdx];
+      while (q.length) {
+        const c = q.shift();
+        for (const e of adj[c]) {
+          const want = { s: sp[c].s * e.speedMult, d: sp[c].d * e.dirMult };
+          if (!sp[e.to]) { sp[e.to] = want; q.push(e.to); continue; }
+          if (Math.abs(sp[e.to].s - want.s) > 1e-6 * Math.max(1, want.s) || sp[e.to].d !== want.d) {
+            return { valid: false, reason: 'conflict', inputIdx, outputIdx, at: e.to };
+          }
+        }
+      }
+    }
 
     const visited = new Array(n).fill(false);
     const queue = [{ idx: inputIdx, speed: 1.0, dir: 1, stages: [getGearStageLabel(state.gearNodes[inputIdx], inputIdx)] }];
@@ -711,6 +752,9 @@ import { escapeHtml } from './ui/dom.js';
     [['navHomeText', 'navHome'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
       .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
     document.querySelectorAll('[data-nav-beta]').forEach(el => { el.textContent = t('navBeta'); });
+    // 側欄收起時只剩圖示：用 title 顯示名稱；只有圖示的按鈕也補上 title
+    document.querySelectorAll('.nav-link').forEach(el => { el.title = el.textContent.replace(/\s+/g, ' ').trim(); });
+    document.querySelectorAll('button[aria-label]').forEach(el => { if (!el.textContent.trim()) el.title = el.getAttribute('aria-label'); });
 
     document.getElementById('statLabel1').textContent = t('stat1');
     document.getElementById('statLabel2').textContent = t('stat2');
@@ -967,6 +1011,22 @@ import { escapeHtml } from './ui/dom.js';
                 <option value="none" ${node.role === 'none' ? 'selected' : ''}>${t('roleNoneTag')}</option>
                 <option value="input" ${node.role === 'input' ? 'selected' : ''}>${t('roleInputTag')}</option>
                 <option value="output" ${node.role === 'output' ? 'selected' : ''}>${t('roleOutputTag')}</option>
+              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label class="field-label" for="gearLink_${i}">${t('gearLinkLabel')}</label>
+              <div class="select-wrap"><select id="gearLink_${i}" class="gear-link-sel" data-gidx="${i}">
+                <option value="">${t('gearPickNone')}</option>
+                ${state.gearNodes.map((o, j) => (j === i ? '' : `<option value="${j}" ${state.gearLinks.some(lk => (lk.a === i && lk.b === j) || (lk.a === j && lk.b === i)) ? 'disabled' : ''}>${escapeHtml(getGearStageLabel(o, j))}</option>`)).join('')}
+              </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="gearCoax_${i}">${t('gearCoaxLabel')}</label>
+              <div class="select-wrap"><select id="gearCoax_${i}" class="gear-coax-sel" data-gidx="${i}">
+                <option value="">${t('gearPickNone')}</option>
+                ${state.gearNodes.map((o, j) => (j === i ? '' : `<option value="${j}" ${Math.hypot(o.x - node.x, o.y - node.y) < 1 ? 'selected' : ''}>${escapeHtml(getGearStageLabel(o, j))}</option>`)).join('')}
               </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
             </div>
           </div>
@@ -2392,7 +2452,7 @@ import { escapeHtml } from './ui/dom.js';
         ratioMain.textContent = '-- : --';
         ratioBadge.textContent = t('ratioStandby');
         ratioBadge.className = 'badge badge--warning';
-        const msg = gSol.reason === 'no_in_out' ? t('ratioNoInOut') : t('ratioUnconnected');
+        const msg = gSol.reason === 'no_in_out' ? t('ratioNoInOut') : (gSol.reason === 'conflict' ? t('ratioConflict').replace('{n}', gSol.at + 1) : t('ratioUnconnected'));
         ratioSub.textContent = msg;
 
         stTitle.textContent = t('navMode3');
@@ -3212,10 +3272,15 @@ import { escapeHtml } from './ui/dom.js';
 
   // 分享代碼：自動判斷是皮帶（B）還是齒輪（G），切到對應頁面載入
   async function loadShareCode(text) {
+    try { return await loadShareCodeInner(text); } catch (_) { return false; }
+  }
+  async function loadShareCodeInner(text) {
     const r = await decodeCode(text);
     if (!r) return false;
     if (r.kind === 'B') {
-      if (state.mode !== 5) setMode(5, true);
+      const chain = r.data && (r.data.beltType === 'chain25' || r.data.beltType === 'chain35');
+      const want = chain ? 11 : 5;
+      if (state.mode !== 5 || multiFamily !== (chain ? 'chain' : 'belt')) setMode(want, true);
       return multi.applyShared(r.data);
     }
     if (r.kind === 'C') {
@@ -3260,6 +3325,7 @@ import { escapeHtml } from './ui/dom.js';
   document.addEventListener('paste', async e => {
     const tg = e.target;
     if (tg && (tg.closest('input, textarea, select, [contenteditable="true"]') || tg.closest('dialog'))) return;
+    if (document.querySelector('#dialog-root dialog[open], #dialog-root [role="dialog"]')) return;
     const txt = (e.clipboardData && e.clipboardData.getData('text')) || '';
     if (!/8725[BGC]1[zj]\./.test(txt)) return;
     e.preventDefault();
@@ -3556,6 +3622,26 @@ import { escapeHtml } from './ui/dom.js';
         updateAll();
         scheduleInputHistory();
       }
+    } else if (tEl.classList.contains('gear-link-sel')) {
+      // 鍵盤替代：不用拖拉也能建立傳動
+      if (tEl.value === '') return;
+      linkGearNodes(idx, +tEl.value);
+      renderGearItemCards();
+      updateAll();
+      recordHistory();
+      document.getElementById(`gearLink_${idx}`)?.focus();
+    } else if (tEl.classList.contains('gear-coax-sel')) {
+      if (tEl.value === '') {
+        // 取消同軸：往旁邊移開
+        if (state.gearNodes.some((o, j) => j !== idx && Math.hypot(o.x - node.x, o.y - node.y) < 1)) node.x += nodeR(node) * 2 + 15;
+      } else {
+        const o = state.gearNodes[+tEl.value];
+        if (o) { node.x = o.x; node.y = o.y; showToast(t('toastCoaxial')); }
+      }
+      renderGearItemCards();
+      updateAll();
+      recordHistory();
+      document.getElementById(`gearCoax_${idx}`)?.focus();
     } else if (tEl.classList.contains('gear-type-sel')) {
       const wasGear = isGearType(node);
       node.type = tEl.value;
@@ -4085,37 +4171,7 @@ import { escapeHtml } from './ui/dom.js';
         const hit = hitTestGearNode(w.x, w.y, sx, sy);
 
         if (hit && hit.idx !== srcIdx) {
-          const dstIdx = hit.idx;
-          const nA = state.gearNodes[srcIdx];
-          const nB = state.gearNodes[dstIdx];
-
-          if (nA.type !== nB.type) {
-            showToast(t('errPulleyGearLink'), true);
-            updateAll();
-            return;
-          }
-
-          state.gearLinks = state.gearLinks.filter(
-            lk => !((lk.a === srcIdx && lk.b === dstIdx) || (lk.a === dstIdx && lk.b === srcIdx))
-          );
-
-          if (Math.hypot(nA.x - nB.x, nA.y - nB.y) < 1.0) {
-            nB.x += nodeR(nA) + nodeR(nB) + 15;
-          }
-
-          if (nA.type === 'pulley' && nB.type === 'pulley') {
-            state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'belt' });
-            showToast(t('toastBeltLinked'));
-          } else if (isSprocket(nA) && nA.type === nB.type) {
-            state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'chain' });
-            showToast(t('toastChainLinked'));
-          } else if (isGearType(nA) && isGearType(nB) && gearDP(nA) === gearDP(nB)) {
-            state.gearLinks.push({ a: srcIdx, b: dstIdx, kind: 'mesh' });
-            snapTwoGearsToMesh(srcIdx, dstIdx);
-            showToast(t('toastGearMeshed'));
-          } else if (isGearType(nA) && isGearType(nB)) {
-            showToast(t('toastDpMismatch'));
-          }
+          linkGearNodes(srcIdx, hit.idx);
           recordHistory();
         }
         updateAll();

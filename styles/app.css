@@ -490,7 +490,7 @@
   gap: var(--space-2);
   padding: 0;
   border: 0;
-  background: transparent;
+  background: var(--color-transparent);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -517,6 +517,10 @@
 .mb-canvas-error[hidden] { display: none; }
 .multi-view.is-pane-collapsed .workbench { grid-template-columns: minmax(0, 1fr); }
 .multi-view.is-pane-collapsed .form-pane { display: none; }
+@media (max-width: 768px) {
+  /* 手機版沒有並排空間，收起設定沒有意義：一律顯示設定 */
+  .multi-view.is-pane-collapsed .form-pane { display: block; }
+}
 
 .nav-link[hidden] { display: none; }
 .mb-target-group { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--color-bg); border: 1px solid var(--color-border-soft); border-radius: var(--radius-sm); }
@@ -601,6 +605,10 @@
   .rail .nav-toggle { width: 44px; height: 44px; }
   .lang-field select, .lang-field .select-wrap { min-height: 44px; }
   .checkbox { min-height: 44px; align-items: center; }
+  /* 對話框按鈕、輸入框、下拉選單、滑桿也要至少 44px 好點 */
+  .dialog .button, dialog .button, #dialog-root .button { min-height: var(--control-height-touch); }
+  .input-wrap input, .input-wrap select, .select-wrap select, .input-wrap { min-height: var(--control-height-touch); }
+  input[type="range"] { min-height: var(--control-height-touch); }
   .checkbox input { margin-top: 0; }
 }
 @media (max-width: 480px) {
@@ -697,3 +705,4 @@
   .home-hero-logo { width: 88px; height: 88px; flex-basis: 88px; }
   .home-hero-copy h2 { font-size: 22px; line-height: 30px; }
 }
+.input-wrap.is-invalid { border-color: var(--color-danger); }

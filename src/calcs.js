@@ -63,6 +63,19 @@ const DEFS = {
   }
 };
 
+// 物理上合理的輸入範圍（質量、齒數、直徑等要是正數；角度、座標可以是負的）。超出範圍不套用並標成無效。
+const RANGES = {
+  n1: [4, 400], n2: [4, 400], hole: [0, 100],
+  motors: [1, 12], ratio: [0.01, 2000], volts: [0.1, 24], limit: [0, 500], eff: [1, 100],
+  mass: [0.01, 500], drumD: [1, 1000], travel: [1, 20000], com: [1, 5000], start: [-360, 360], end: [-360, 360],
+  cadMass: [0.1, 500], cadH0: [0, 5000], cadH1: [0, 5000], cadX: [-2000, 2000], ext: [0, 20000], extMax: [1, 20000],
+  wheelbase: [50, 5000], track: [50, 5000], wheelD: [10, 1000], mu: [0.05, 3], speedLoss: [1, 100],
+  minAng: [-360, 360], maxAng: [-360, 360], mountArm: [1, 5000], mountAngle: [-360, 360], baseX: [-5000, 5000], baseY: [-5000, 5000],
+  extLen: [1, 5000], stroke: [0.1, 5000], prog: [0.1, 20], force: [0, 50000], eMass: [0.01, 500], springLbf: [0, 1000]
+};
+const ROW_RANGES = { mass: [0, 500], h: [-2000, 5000], x: [-2000, 2000], follow: [0, 1] };
+const inRange = (k, n, table = RANGES) => Number.isFinite(n) && (!table[k] || (n >= table[k][0] && n <= table[k][1]));
+
 const SOURCES = {
   gearcd: [
     ['WCP Docs: Gears（CC = PD1/2 + PD2/2 + Extra）', 'https://docs.wcproducts.com/frc-build-system/belts-chain-and-gears/gears'],
@@ -125,7 +138,9 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
         const ok = opts(t).map(x => x[0]);
         if (ok.includes(String(v))) o[k] = String(v);
       } else if (Number.isFinite(+v) && v !== '' && v !== null) {
-        o[k] = clampNum(v, -1e6, 1e6);
+        const [lo, hi] = RANGES[k] || [-1e6, 1e6];
+        o[k] = clampNum(v, lo, hi);
+        if (type === 'int') o[k] = Math.round(o[k]);
       }
     });
     return o;
@@ -605,19 +620,31 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     clearTimeout(timer);
     timer = setTimeout(compute, 80);
   }
+  function markInvalid(el, bad) {
+    if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    el.closest('.input-wrap')?.classList.toggle('is-invalid', bad);
+  }
   root.addEventListener('input', e => {
     const el = e.target;
     if (el.dataset.row !== undefined) {
       const r = vals[cur].parts[+el.dataset.row];
       if (!r) return;
-      r[el.dataset.c] = el.dataset.c === 'name' ? el.value : (Number.isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0);
+      if (el.dataset.c === 'name') r.name = el.value.slice(0, 40);
+      else {
+        const n = parseFloat(el.value), ok = inRange(el.dataset.c, n, ROW_RANGES);
+        markInvalid(el, !ok);
+        if (!ok) return;
+        r[el.dataset.c] = n;
+      }
       changed(false);
       return;
     }
     const k = el.dataset.k;
     if (!k || el.tagName !== 'INPUT') return;
     const n = parseFloat(el.value);
-    if (!Number.isFinite(n)) return;
+    const ok = inRange(k, n);
+    markInvalid(el, !ok);
+    if (!ok) return;
     vals[cur][k] = n;
     changed(false);
   });
@@ -660,14 +687,14 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
 
   // 儲存的配置（每個工具各自一份）
   function savesList() { try { const a = JSON.parse(localStorage.getItem(savesKey(cur))); return Array.isArray(a) ? a.filter(x => x && x.id && x.v) : []; } catch (_) { return []; } }
-  function writeSaves(a) { try { localStorage.setItem(savesKey(cur), JSON.stringify(a)); } catch (_) { toast(t('mbSaveFailed')); } }
+  function writeSaves(a) { try { localStorage.setItem(savesKey(cur), JSON.stringify(a)); return true; } catch (_) { toast(t('mbSaveFailed')); return false; } }
   function saveCurrent() {
     const inp = document.getElementById('calcSaveName');
     const name = inp.value.trim() || `${t('nav_' + cur)} ${new Date().toLocaleDateString()}`;
     const list = savesList();
     const same = list.find(x => x.name === name);
     const entry = { id: same ? same.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, savedAt: Date.now(), v: JSON.parse(JSON.stringify(vals[cur])) };
-    writeSaves(same ? list.map(x => (x.id === same.id ? entry : x)) : [...list, entry]);
+    if (!writeSaves(same ? list.map(x => (x.id === same.id ? entry : x)) : [...list, entry])) return;
     inp.value = '';
     renderSaves();
     toast(fmt(t(same ? 'mbSaveUpdated' : 'mbSaveDone'), { name }));
@@ -691,7 +718,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
       root.hidden = false;
       render();
     },
-    deactivate() { root.hidden = true; cur = ''; },
+    deactivate() { clearTimeout(timer); root.hidden = true; cur = ''; },
     refresh() { if (cur && !root.hidden) render(); },
     // 分享代碼載入：{ c: 工具 id, v: 輸入值 }
     applyShared(d) {

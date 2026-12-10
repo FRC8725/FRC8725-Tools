@@ -366,14 +366,21 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (yi && document.activeElement !== yi) yi.value = toU(w.y);
   }
 
+  // 輸入超出範圍：標成無效（紅框＋螢幕閱讀器讀得到），先不套用
+  function markInvalid(el, bad) {
+    if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    el.closest('.input-wrap')?.classList.toggle('is-invalid', bad);
+  }
   listEl.addEventListener('input', e => {
     const el = e.target;
     const i = +el.dataset.i, f = el.dataset.f;
     if (!state.wheels[i] || !f || el.tagName !== 'INPUT') return;
     const v = parseFloat(el.value);
-    if (!Number.isFinite(v)) return;
-    if (f === 'teeth') { if (v < 10 || v > 200) return; state.wheels[i].teeth = Math.round(v); }
-    else if (f === 'od') { if (v < 3 || v > 300) return; state.wheels[i].od = v; }
+    const okRange = f === 'teeth' ? v >= 10 && v <= 200 : f === 'od' ? v >= 3 && v <= 300 : Math.abs(fromU(v)) <= COORD_MAX;
+    markInvalid(el, !Number.isFinite(v) || !okRange);
+    if (!Number.isFinite(v) || !okRange) return;
+    if (f === 'teeth') state.wheels[i].teeth = Math.round(v);
+    else if (f === 'od') state.wheels[i].od = v;
     else state.wheels[i][f] = clampNum(fromU(v), -COORD_MAX, COORD_MAX, 0);
     typing(update);
   });
@@ -754,26 +761,59 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     return Math.abs(f0(x, y) - Ltarget) < 0.05 ? { x, y } : null;
   }
 
-  // 沿固定方向找 L = 目標：先往兩邊掃描找變號，再二分法。回傳最靠近起點的解。
+  // 沿固定方向找 L = 目標：由近到遠往兩邊掃描，回傳最靠近起點的解。
+  // 處理三種情況：(1) 樣本點本身就幾乎等於目標；(2) 變號區間（二分法，碰到不可行點就往可行那側縮）；
+  // (3) 相切根：|g| 出現局部最小且很小時，用黃金分割把它找出來。掃描範圍隨目標長度放大。
   function solveAlong(k, x0, y0, dx, dy, Ltarget) {
     const g = tt => lengthWithWheelAt(k, x0 + dx * tt, y0 + dy * tt) - Ltarget;
+    const TOL = 0.002;
     const g0 = g(0);
-    if (Number.isFinite(g0) && Math.abs(g0) < 0.002) return { x: x0, y: y0 };
-    const STEP = 1, MAX = 600;
-    for (let d = STEP; d <= MAX; d += STEP) {
+    if (Number.isFinite(g0) && Math.abs(g0) < TOL) return { x: x0, y: y0 };
+    const MAX = Math.max(600, Ltarget * 0.6);
+    const STEP = Math.max(0.5, MAX / 1200);
+    const at = tt => ({ x: x0 + dx * tt, y: y0 + dy * tt });
+    const bisect = (a, b, ga) => {
+      let lo = a, hi = b, glo = ga;
+      for (let it = 0; it < 60 && Math.abs(hi - lo) > 1e-5; it++) {
+        const mid = (lo + hi) / 2, gm = g(mid);
+        if (!Number.isFinite(gm)) { hi = mid; continue; } // 不可行：往已知可行的 lo 那側縮
+        if (Math.abs(gm) < TOL) return mid;
+        if ((gm < 0) === (glo < 0)) { lo = mid; glo = gm; } else hi = mid;
+      }
+      const tt = (lo + hi) / 2, gt = g(tt);
+      return Number.isFinite(gt) && Math.abs(gt) < 0.05 ? tt : null;
+    };
+    const golden = (a, b) => {
+      const R = 0.6180339887;
+      const h = tt => { const v = Math.abs(g(tt)); return Number.isFinite(v) ? v : Infinity; };
+      if (a > b) [a, b] = [b, a];
+      for (let it = 0; it < 50; it++) {
+        const c = b - R * (b - a), d = a + R * (b - a);
+        if (h(c) < h(d)) b = d; else a = c;
+      }
+      const tt = (a + b) / 2, gt = g(tt);
+      return Number.isFinite(gt) && Math.abs(gt) < 0.05 ? tt : null;
+    };
+    const prev = { 1: { t: 0, g: g0, pg: NaN }, [-1]: { t: 0, g: g0, pg: NaN } };
+    for (let d = STEP; d <= MAX + 1e-9; d += STEP) {
       for (const sgn of [1, -1]) {
-        const a = sgn * (d - STEP), b = sgn * d;
-        const ga = g(a), gb = g(b);
-        if (!Number.isFinite(ga) || !Number.isFinite(gb) || (ga < 0) === (gb < 0)) continue;
-        let lo = a, hi = b, glo = ga;
-        for (let it = 0; it < 50; it++) {
-          const mid = (lo + hi) / 2, gm = g(mid);
-          if (!Number.isFinite(gm)) break;
-          if ((gm < 0) === (glo < 0)) { lo = mid; glo = gm; } else hi = mid;
-          if (Math.abs(hi - lo) < 1e-4) break;
+        const P = prev[sgn], b = sgn * d, gb = g(b);
+        let root = null;
+        if (Number.isFinite(gb) && Math.abs(gb) < TOL) root = b;
+        else if (Number.isFinite(P.g) && Number.isFinite(gb) && (P.g < 0) !== (gb < 0)) root = bisect(P.t, b, P.g);
+        else if (Number.isFinite(P.g) && !Number.isFinite(gb)) {
+          // 前面可行、這裡不可行：在可行邊界附近可能剛好有根
+          let lo = P.t, hi = b;
+          for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (Number.isFinite(g(m))) lo = m; else hi = m; }
+          const ge = g(lo);
+          if (Number.isFinite(ge) && (Math.abs(ge) < TOL || (ge < 0) !== (P.g < 0))) root = Math.abs(ge) < TOL ? lo : bisect(P.t, lo, P.g);
+        } else if (Number.isFinite(P.pg) && Number.isFinite(P.g) && Number.isFinite(gb) &&
+          Math.abs(P.g) < Math.abs(P.pg) && Math.abs(P.g) < Math.abs(gb) && Math.abs(P.g) < STEP) {
+          // |g| 局部最小：可能是相切根
+          root = golden(P.t - sgn * STEP, b);
         }
-        const tt = (lo + hi) / 2;
-        return { x: x0 + dx * tt, y: y0 + dy * tt };
+        if (root !== null) return at(root);
+        P.pg = P.g; P.t = b; P.g = gb;
       }
     }
     return null;
@@ -820,6 +860,15 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     return true;
   }
 
+  // 把輪 k 放到 (x, y) 時沒有干涉（輪子不重疊、皮帶不碰到其他輪子）
+  function clearAt(k, x, y) {
+    const ws = state.wheels.map((w, i) => (i === k ? { ...w, x, y } : w));
+    const s2 = solve(ws, true);
+    if (!s2.valid) return false;
+    const dep = interferenceDepth(ws, s2, SPEC());
+    return dep.overlap <= 0 && dep.belt <= 0;
+  }
+
   // 目標中心距模式：要換成較長／較短皮帶時，各需要調多少
   function suggestions() {
     if (!sol || !sol.valid) return [];
@@ -833,7 +882,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     const w = state.wheels[k];
     return [sol.teethUp, sol.teethDown].filter((v, i, arr) => arr.indexOf(v) === i).map(teeth => {
       const p = solveWheelFor(k, axis, ref, w.x, w.y, teeth * SPEC().pitch);
-      if (!p) return { teeth, ok: false };
+      if (!p || !clearAt(k, p.x, p.y)) return { teeth, ok: false };
       const move = Math.hypot(p.x - w.x, p.y - w.y);
       const A = state.wheels[a];
       const dc = useT ? null : Math.hypot(p.x - A.x, p.y - A.y) - Math.hypot(w.x - A.x, w.y - A.y);
@@ -938,9 +987,12 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       minX = Math.min(minX, w.x); maxX = Math.max(maxX, w.x);
       minY = Math.min(minY, w.y); maxY = Math.max(maxY, w.y);
     });
-    const pad = 120;
+    // 外框隨目標長度放大（長皮帶的張緊輪可能要移很遠）；格點數有上限，避免細長配置算太久
+    const pad = Math.max(120, targetLen() * 0.25);
     minX -= pad; minY -= pad; maxX += pad; maxY += pad;
-    const NX = 170, NY = Math.max(40, Math.round(NX * (maxY - minY) / Math.max(1, maxX - minX)));
+    const W = Math.max(1, maxX - minX), H = Math.max(1, maxY - minY);
+    const NX = W >= H ? 170 : Math.max(40, Math.round(170 * W / H));
+    const NY = W >= H ? Math.max(40, Math.round(170 * H / W)) : 170;
     const dx = (maxX - minX) / NX, dy = (maxY - minY) / NY;
     const Lt = targetLen();
     const f = new Float64Array((NX + 1) * (NY + 1));
@@ -966,7 +1018,9 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         else if (pts.length === 4) { lines.push([pts[0], pts[1]]); lines.push([pts[2], pts[3]]); }
       }
     }
-    locus = { key, lines };
+    // 拿掉張緊輪放在那裡會讓皮帶碰到其他輪子（干涉）的軌跡段
+    const k = K().idx;
+    locus = { key, lines: lines.filter(([a, b]) => clearAt(k, (a.x + b.x) / 2, (a.y + b.y) / 2)) };
   }
 
   function snapTensionNow() {
@@ -994,7 +1048,11 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     T().teeth = Math.round(v);
     onTargetChange();
   };
-  document.getElementById('mbTargetTeeth').addEventListener('input', e => typing(() => setTeeth(+e.target.value)));
+  document.getElementById('mbTargetTeeth').addEventListener('input', e => {
+    const v = +e.target.value;
+    markInvalid(e.target, !Number.isFinite(v) || v < 20 || v > 2000 || e.target.value === '');
+    typing(() => setTeeth(v));
+  });
   document.getElementById('mbTeethMinus').addEventListener('click', () => setTeeth((T().teeth || (sol && sol.teethDown) || 60) - 1));
   document.getElementById('mbTeethPlus').addEventListener('click', () => setTeeth((T().teeth || (sol && sol.teethUp) || 60) + 1));
   document.getElementById('mbTensionWheel').addEventListener('change', e => {
@@ -1010,7 +1068,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   document.getElementById('mbCenterB').addEventListener('change', e => { T().b = +e.target.value; onTargetChange(); });
   document.getElementById('mbCenterDist').addEventListener('input', e => {
     const v = fromU(+e.target.value);
-    if (!Number.isFinite(v) || v <= 0) return;
+    markInvalid(e.target, !Number.isFinite(v) || v <= 0 || v > COORD_MAX * 2);
+    if (!Number.isFinite(v) || v <= 0 || v > COORD_MAX * 2) return;
     T().center = v;
     typing(update);
     renderList();
@@ -1426,7 +1485,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
           }
           if (pick) { w.x = pick.x; w.y = pick.y; cur = pick.sc; improved = true; } else { w.x = ox; w.y = oy; }
           if (performance.now() - lastYield > 40) { await new Promise(r => setTimeout(r, 0)); lastYield = performance.now(); }
-          if (performance.now() > deadline) return cur;
+          if (performance.now() > deadline || cancelled()) return cur;
         }
       }
     }
@@ -1460,13 +1519,15 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   let fixing = false, fixNote = null, fixCancel = false;
   const cancelled = () => fixCancel;
   async function autoFix() {
-    if (fixing || !sol) return;
+    // 修復中再按一次＝取消
+    if (fixing) { fixCancel = true; document.querySelectorAll('[data-autofix]').forEach(b => { b.disabled = true; }); return; }
+    if (!sol) return;
     if (!needsFix()) { toast(t('mbFixNothing')); return; }
     fixing = true;
     const startKey = JSON.stringify(state);
     fixCancel = false;
     const btns = [...document.querySelectorAll('[data-autofix]')];
-    btns.forEach(b => { b.disabled = true; b.textContent = t('mbFixRunning'); });
+    btns.forEach(b => { b.disabled = false; b.textContent = t('mbFixRunning'); b.title = t('mbFixCancelHint'); });
     try {
       const origin = state.wheels.map(w => ({ x: w.x, y: w.y }));
       const movable0 = state.wheels.map((w, i) => i).filter(i => !state.wheels[i].locked);
@@ -1522,6 +1583,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         if (!round || round.sc.bad >= best.bad - 1) break;
         best = round.sc; bestWs = round.tws; added++;
       }
+      if (cancelled()) { toast(t('mbFixCancelled')); return; }
       // 收尾：錯誤解掉後一定要同時達成完美張緊（皮帶長 = 齒數 × 節距）
       let tensionNote = '';
       if (T().mode === 'teeth' && T().teeth > 0 && best.errBad <= 0.5) {
@@ -1539,7 +1601,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         return;
       }
       // 修復期間使用者改過配置（或按了取消）就不套用，避免覆蓋新的編輯
-      if (cancelled() || JSON.stringify(state) !== startKey) { toast(t('mbFixAborted')); return; }
+      if (cancelled()) { toast(t('mbFixCancelled')); return; }
+      if (JSON.stringify(state) !== startKey) { toast(t('mbFixAborted')); return; }
       // 套用：座標取到 0.01 mm
       bestWs.forEach(w => { w.x = +w.x.toFixed(3); w.y = +w.y.toFixed(3); delete w.added; });
       if (best.newTeeth) T().teeth = best.newTeeth;
@@ -1565,7 +1628,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       showFixResult(solved, head + (parts.length ? '：' + parts.join('；') : '') + '。' + (tensionNote ? tensionNote + ' ' : '') + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
     } finally {
       fixing = false;
-      document.querySelectorAll('[data-autofix]').forEach(b => { b.textContent = t('mbAutoFix'); });
+      document.querySelectorAll('[data-autofix]').forEach(b => { b.textContent = t('mbAutoFix'); b.title = ''; });
       syncFixButtons();
     }
   }
@@ -1577,7 +1640,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function syncFixButtons() {
     const need = !!sol && needsFix();
     document.querySelectorAll('[data-autofix]').forEach(b => {
-      b.disabled = fixing || !need;
+      b.disabled = fixing ? fixCancel : !need;
       b.classList.toggle('button--primary', need);
     });
   }
