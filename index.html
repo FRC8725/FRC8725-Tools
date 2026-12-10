@@ -72,7 +72,7 @@
         <div class="tool-head-title">
           <div class="row">
             <h1 id="topbarModeTitle">模式一：固定皮帶長度找惰輪位置</h1>
-            <span class="badge badge--primary" id="topbarSpecBadge">HTD-5M (Pitch 5mm)</span>
+            <span class="tag" id="topbarSpecBadge">HTD-5M (Pitch 5mm)</span>
           </div>
           <p id="topbarModeDesc">固定皮帶長度，求惰輪要放在哪裡才會剛好張緊。</p>
         </div>
@@ -617,6 +617,7 @@
                       <div class="select-wrap"><select id="mbPreset"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
                     </div>
                   </div>
+                  <label class="checkbox"><input type="checkbox" id="mbAutoOrder" checked /> <span id="mbAutoOrderText">自動決定皮帶繞行順序（避免皮帶交叉）</span></label>
                 </div>
               </div>
 
@@ -637,6 +638,7 @@
               <div class="card card--flush">
                 <div class="card-head"><h2 id="mbCardResultTitle">3. 各輪計算結果</h2></div>
                 <div class="card-body">
+                  <p class="mb-order num" id="mbOrderLine"></p>
                   <div id="mbWarnings" class="mb-warnings" aria-live="polite"></div>
                   <div id="mbResultTable" class="mb-table-wrap"></div>
                   <p class="mb-note" id="mbSpeedNote"></p>
@@ -663,6 +665,7 @@
             <div class="canvas-hud-row">
               <div class="canvas-hud-top">
                 <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
+                <span class="hud-hint" id="mbCanvasHint">拖曳移動輪子 · 雙擊空白處新增惰輪 · 方向鍵微調</span>
               </div>
             </div>
             <canvas id="multiCanvas" class="multi-canvas" tabindex="0" role="img" aria-label="多輪皮帶系統畫布"></canvas>

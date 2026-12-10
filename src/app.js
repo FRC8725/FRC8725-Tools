@@ -832,7 +832,7 @@ import { createMultiBelt } from './multi.js';
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
       specBadge.textContent = isMode4 ? t('badgeExperimental') : 'HTD-5M (Pitch 5mm)';
-      specBadge.className = isMode4 ? 'badge badge--warning' : 'badge badge--primary';
+      specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
     }
 
     if (!isMode3) {

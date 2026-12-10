@@ -418,10 +418,8 @@
   box-shadow: inset 3px 0 0 var(--color-primary);
 }
 .stat-tile { border-top: 3px solid var(--color-primary); }
-.stat-tile .stat-value { color: var(--color-primary); }
 .stat-tile--highlight { background: var(--color-primary-surface); }
 .form-pane .card-head { box-shadow: inset 3px 0 0 var(--color-primary); }
-.form-pane .card-head h2 { color: var(--color-primary); }
 
 /* -------------------------------------------------------------
    4c. 模式五：多輪皮帶系統
@@ -462,6 +460,7 @@
 .mb-wheel-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; }
 .mb-wheel-tools { display: flex; gap: var(--space-1); }
 .mb-wheel-tools .icon-button { width: 32px; height: 32px; }
+.mb-wheel-tools .icon-button[hidden] { display: none; }
 .mb-wheel-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .mb-field-wide { grid-column: 1 / -1; }
 .mb-add-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
@@ -472,10 +471,14 @@
 .mb-table th, .mb-table td { padding: 6px var(--space-2); text-align: left; border-bottom: 1px solid var(--color-border-soft); white-space: nowrap; }
 .mb-table th { color: var(--color-text-muted); font-size: 12px; font-weight: 600; }
 .mb-table td.num { font-variant-numeric: tabular-nums; }
+.mb-row-off td { color: var(--color-text-muted); }
 .mb-bad { color: var(--color-danger); font-weight: 700; }
 .mb-note { color: var(--color-text-muted); font-size: 12px; line-height: 1.6; }
 .mb-sources { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); font-size: 12px; }
-.mb-sources a { color: var(--color-primary); }
+.mb-sources a { color: var(--color-text-muted); text-decoration: underline; }
+.mb-sources a:hover { color: var(--color-text); }
+.mb-order { font-size: 13px; font-weight: 600; }
+.mb-wheel.is-selected { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
 /* -------------------------------------------------------------
    5. 響應式（只用 1100 / 900 / 768 / 480）

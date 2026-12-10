@@ -69,6 +69,81 @@ function norm(a) {
   return ((a % TAU) + TAU) % TAU;
 }
 
+// 自動決定皮帶繞行順序。回傳 { order, excluded }。
+// 1. 內側輪：皮帶張緊時會貼著所有內側輪的「凸包」走，所以用節圓取樣點求凸包，
+//    依凸包上出現的先後排序；完全落在凸包裡面的內側輪碰不到皮帶，列入 excluded。
+// 2. 外側輪：插入離它最近的那一段（兩個相鄰凸包輪之間），同一段內依沿線位置排序。
+export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
+  const idx = wheels.map((_, i) => i);
+  const inside = idx.filter(i => wheels[i].side !== 'outside');
+  const outside = idx.filter(i => wheels[i].side === 'outside');
+  if (inside.length < 2) {
+    const cx = wheels.reduce((a, w) => a + w.x, 0) / wheels.length;
+    const cy = wheels.reduce((a, w) => a + w.y, 0) / wheels.length;
+    return { order: idx.sort((a, b) => Math.atan2(wheels[a].y - cy, wheels[a].x - cx) - Math.atan2(wheels[b].y - cy, wheels[b].x - cx)), excluded: [] };
+  }
+
+  const SAMPLES = 96;
+  const pts = [];
+  for (const i of inside) {
+    const w = wheels[i];
+    const r = effectiveRadius(w, beltType, spec);
+    for (let k = 0; k < SAMPLES; k++) {
+      const a = (k / SAMPLES) * TAU;
+      pts.push({ x: w.x + r * Math.cos(a), y: w.y + r * Math.sin(a), i });
+    }
+  }
+  pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower = [], upper = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  for (let k = pts.length - 1; k >= 0; k--) {
+    const p = pts[k];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  const hull = lower.slice(0, -1).concat(upper.slice(0, -1)); // 逆時針
+  const ring = [];
+  for (const p of hull) if (ring[ring.length - 1] !== p.i) ring.push(p.i);
+  while (ring.length > 1 && ring[0] === ring[ring.length - 1]) ring.pop();
+  // 同一個輪在凸包上只算一次（理論上不會重複出現）
+  const seen = new Set();
+  const ringU = ring.filter(i => (seen.has(i) ? false : seen.add(i)));
+  const excluded = inside.filter(i => !seen.has(i));
+  if (ringU.length < 2) return { order: idx, excluded: [] };
+
+  const buckets = ringU.map(() => []);
+  for (const o of outside) {
+    const p = wheels[o];
+    let best = 0, bestD = Infinity, bestU = 0;
+    for (let k = 0; k < ringU.length; k++) {
+      const a = wheels[ringU[k]], b = wheels[ringU[(k + 1) % ringU.length]];
+      const vx = b.x - a.x, vy = b.y - a.y;
+      const L2 = vx * vx + vy * vy || 1;
+      const u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2));
+      const d = Math.hypot(p.x - (a.x + u * vx), p.y - (a.y + u * vy));
+      if (d < bestD) { bestD = d; best = k; bestU = u; }
+    }
+    buckets[best].push({ o, u: bestU });
+  }
+  const order = [];
+  ringU.forEach((r, k) => {
+    order.push(r);
+    buckets[k].sort((a, b) => a.u - b.u).forEach(x => order.push(x.o));
+  });
+  return { order, excluded };
+}
+
+function segmentsCross(a, b, c, d) {
+  const cr = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)) &&
+    Math.abs(d1) > 1e-9 && Math.abs(d2) > 1e-9 && Math.abs(d3) > 1e-9 && Math.abs(d4) > 1e-9;
+}
+
 // wheels：依皮帶繞行順序排列。回傳每段切線、每輪包角、總長與警告。
 export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
   const warnings = [];
@@ -164,7 +239,14 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
   // 簡單閉合迴圈：內側包角總和 − 外側包角總和 = 360°；不等於時代表皮帶路徑交叉（8 字形）或順序有誤
   let signed = 0;
   for (const r of result) signed += wheels[r.index].side === 'outside' ? -r.wrap : r.wrap;
-  const crossed = Math.abs(signed - TAU) > 1e-3;
+  let crossed = Math.abs(signed - TAU) > 1e-3;
+  // 直線段互相交叉（皮帶糾纏）
+  for (let i = 0; i < segs.length && !crossed; i++) {
+    for (let j = i + 2; j < segs.length; j++) {
+      if (i === 0 && j === segs.length - 1) continue;
+      if (segmentsCross(segs[i].p1, segs[i].p2, segs[j].p1, segs[j].p2)) { crossed = true; break; }
+    }
+  }
   if (crossed) warnings.push({ code: 'pathCrossed' });
 
   const totalLen = spanLen + arcLen;

@@ -1,7 +1,7 @@
 // 模式五：多輪皮帶系統（多個皮帶輪＋惰輪，可設內側／外側，支援雙面皮帶）
 // 介面層：表單、畫布、結果。幾何計算在 multi-core.js。
 import {
-  HTD5M, solveMultiBelt, physicalRadius, pulleyPitchRadius
+  HTD5M, solveMultiBelt, autoOrder, effectiveRadius, physicalRadius, pulleyPitchRadius
 } from './multi-core.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
@@ -53,7 +53,10 @@ export function createMultiBelt({ t, toast }) {
   const warnEl = document.getElementById('mbWarnings');
 
   let state = load() || clone(PRESETS.basic);
+  if (state.autoOrder === undefined) state.autoOrder = true;
   let sol = null;
+  let selected = -1;
+  let lastSize = '';
   let active = false;
   let paint = {};
   const view = { scale: 1, ox: 0, oy: 0, fitted: false };
@@ -120,10 +123,12 @@ export function createMultiBelt({ t, toast }) {
     set('mbPresetLabel', 'mbPreset');
     set('mbCardWheelsTitle', 'mbCardWheels');
     set('mbWheelsHint', 'mbWheelsHint');
+    set('mbAutoOrderText', 'mbAutoOrder');
+    set('mbCanvasHint', 'mbCanvasHint');
+    document.getElementById('mbAutoOrder').checked = !!state.autoOrder;
     set('mbAddPulleyText', 'mbAddPulley');
     set('mbAddIdlerText', 'mbAddIdler');
     set('mbCardResultTitle', 'mbCardResult');
-    set('mbSpeedNote', 'mbSpeedNote');
     set('mbCardMethodTitle', 'mbCardMethod');
     set('mbMethodBody', 'mbMethodBody');
     set('mbFitText', 'mbFit');
@@ -152,14 +157,14 @@ export function createMultiBelt({ t, toast }) {
         : `<label class="field-label" for="mbOd_${i}">${t('mbOd')}</label>
            <input type="number" inputmode="decimal" id="mbOd_${i}" data-i="${i}" data-f="od" min="3" max="300" step="0.5" value="${w.od}">`;
       return `
-      <div class="mb-wheel${w.kind === 'idler' ? ' mb-wheel--idler' : ''}" data-i="${i}">
+      <div class="mb-wheel${w.kind === 'idler' ? ' mb-wheel--idler' : ''}${i === selected ? ' is-selected' : ''}" data-i="${i}">
         <div class="mb-wheel-head">
           <span class="mb-wheel-num" aria-hidden="true">${i + 1}</span>
           <span class="mb-wheel-name">${t('mbWheel')} ${i + 1}</span>
           <span class="mb-wheel-tools">
-            <button type="button" class="icon-button" data-act="up" data-i="${i}" aria-label="${t('mbUp')}" title="${t('mbUp')}" ${i === 0 ? 'disabled' : ''}>
+            <button type="button" class="icon-button" data-act="up" ${state.autoOrder ? 'hidden' : ''} data-i="${i}" aria-label="${t('mbUp')}" title="${t('mbUp')}" ${i === 0 ? 'disabled' : ''}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
-            <button type="button" class="icon-button" data-act="down" data-i="${i}" aria-label="${t('mbDown')}" title="${t('mbDown')}" ${i === n - 1 ? 'disabled' : ''}>
+            <button type="button" class="icon-button" data-act="down" ${state.autoOrder ? 'hidden' : ''} data-i="${i}" aria-label="${t('mbDown')}" title="${t('mbDown')}" ${i === n - 1 ? 'disabled' : ''}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
             <button type="button" class="icon-button" data-act="remove" data-i="${i}" aria-label="${t('mbRemove')}" title="${t('mbRemove')}" ${n <= 2 ? 'disabled' : ''}>
               <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-close.svg#icon-close"></use></svg></button>
@@ -236,7 +241,7 @@ export function createMultiBelt({ t, toast }) {
     const ws = state.wheels;
     if (btn.dataset.act === 'up' && i > 0) [ws[i - 1], ws[i]] = [ws[i], ws[i - 1]];
     else if (btn.dataset.act === 'down' && i < ws.length - 1) [ws[i + 1], ws[i]] = [ws[i], ws[i + 1]];
-    else if (btn.dataset.act === 'remove' && ws.length > 2) ws.splice(i, 1);
+    else if (btn.dataset.act === 'remove' && ws.length > 2) { ws.splice(i, 1); selected = -1; }
     else return;
     renderList();
     view.fitted = false;
@@ -246,26 +251,53 @@ export function createMultiBelt({ t, toast }) {
   function addWheel(kind) {
     if (state.wheels.length >= MAX_WHEELS) return;
     const ws = state.wheels;
-    const a = ws[ws.length - 1], b = ws[0];
-    // 新輪放在最後一個與第一個輪之間，往外推一點
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    const cx = ws.reduce((s, w) => s + w.x, 0) / ws.length;
-    const cy = ws.reduce((s, w) => s + w.y, 0) / ws.length;
+    const cx = ws.reduce((a, w) => a + w.x, 0) / ws.length;
+    const cy = ws.reduce((a, w) => a + w.y, 0) / ws.length;
+    // 放在最長那段皮帶的中點外側，讓新輪一加入就接上皮帶、不和其他輪重疊
+    let mx, my;
+    if (sol && sol.valid && sol.segs.length) {
+      const seg = sol.segs.reduce((a, b) => (b.len > a.len ? b : a));
+      mx = (seg.p1.x + seg.p2.x) / 2; my = (seg.p1.y + seg.p2.y) / 2;
+    } else {
+      const a = ws[ws.length - 1], b = ws[0];
+      mx = (a.x + b.x) / 2; my = (a.y + b.y) / 2;
+    }
     let nx = mx - cx, ny = my - cy;
     const len = Math.hypot(nx, ny) || 1;
     nx /= len; ny /= len;
-    const push = kind === 'pulley' ? 40 : 25;
-    ws.push({
-      kind, teeth: 18, od: 22, side: 'inside',
-      x: Math.round((mx + nx * push) * 2) / 2,
-      y: Math.round((my + ny * push) * 2) / 2
-    });
+    const w = { kind, teeth: 18, od: 22, side: 'inside', x: 0, y: 0 };
+    const push = physicalRadius(w) + 15;
+    w.x = Math.round((mx + nx * push) * 2) / 2;
+    w.y = Math.round((my + ny * push) * 2) / 2;
+    ws.push(w);
+    selected = ws.length - 1;
     renderList();
     view.fitted = false;
     update();
+    select(selected, true);
   }
   document.getElementById('mbAddPulley').addEventListener('click', () => addWheel('pulley'));
   document.getElementById('mbAddIdler').addEventListener('click', () => addWheel('idler'));
+
+  document.getElementById('mbAutoOrder').addEventListener('change', e => {
+    state.autoOrder = e.target.checked;
+    renderList();
+    update();
+  });
+  listEl.addEventListener('focusin', e => {
+    const card = e.target.closest('.mb-wheel');
+    if (card) select(+card.dataset.i, false);
+  });
+
+  function select(i, scroll) {
+    selected = i;
+    listEl.querySelectorAll('.mb-wheel').forEach(el => el.classList.toggle('is-selected', +el.dataset.i === i));
+    if (scroll && i >= 0) {
+      const card = listEl.querySelector(`.mb-wheel[data-i="${i}"]`);
+      if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    draw();
+  }
 
   document.getElementById('mbBeltType').addEventListener('change', e => {
     state.beltType = e.target.value === 'double' ? 'double' : 'single';
@@ -275,6 +307,8 @@ export function createMultiBelt({ t, toast }) {
     const p = PRESETS[e.target.value];
     if (!p) return;
     state = clone(p);
+    state.autoOrder = document.getElementById('mbAutoOrder').checked;
+    selected = -1;
     e.target.value = '';
     document.getElementById('mbBeltType').value = state.beltType;
     renderList();
@@ -295,6 +329,7 @@ export function createMultiBelt({ t, toast }) {
       case 'noContact': return { level: 'warning', text: fmt(t('mbWarnNoContact'), { n }) };
       case 'spanHitsWheel': return { level: 'danger', text: fmt(t('mbWarnSpan'), { n, f: w.from + 1, t: w.to + 1 }) };
       case 'pathCrossed': return { level: 'warning', text: t('mbWarnCrossed') };
+      case 'notOnBelt': return { level: 'warning', text: fmt(t('mbWarnNotOnBelt'), { n }) };
       default: return { level: 'warning', text: w.code };
     }
   }
@@ -331,11 +366,15 @@ export function createMultiBelt({ t, toast }) {
     setText('mbResMesh', minMesh === null ? '--' : `${minMesh} ${t('mbTeethUnit')}`);
     setText('mbResMeshNote', minMesh === null ? '' : `${t('mbWheel')} ${minIdx + 1}`);
 
-    const ref = sol.wheels[0];
-    const refR = ref.r, refCCW = ref.ccw;
+    const ref = sol.wheels.find(r => !r.excluded);
+    const refR = ref.r, refCCW = ref.ccw, refNum = ref.index + 1;
     const rows = sol.wheels.map((r, i) => {
       const w = state.wheels[i];
       const speed = refR / r.r;
+      if (r.excluded) {
+        return `<tr class="mb-row-off"><td><span class="mb-dot${w.kind === 'idler' ? ' mb-dot--idler' : ''}">${i + 1}</span></td>
+          <td>${t('mbContactNone')}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
+      }
       const mesh = (r.mesh === null || r.contact !== 'teeth') ? '—' : String(r.mesh);
       const low = r.mesh !== null && r.contact === 'teeth' && r.mesh < HTD5M.minMesh;
       return `<tr>
@@ -350,6 +389,11 @@ export function createMultiBelt({ t, toast }) {
       <thead><tr><th scope="col">${t('mbColWheel')}</th><th scope="col">${t('mbColContact')}</th><th scope="col">${t('mbColWrap')}</th><th scope="col">${t('mbColMesh')}</th><th scope="col">${t('mbColSpeed')}</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
 
+    const orderEl = document.getElementById('mbOrderLine');
+    const noteEl = document.getElementById('mbSpeedNote');
+    if (noteEl) noteEl.textContent = fmt(t('mbSpeedNote'), { n: refNum });
+    if (orderEl) orderEl.textContent = `${t('mbOrder')}${sol.order.map(i => i + 1).join(' → ')} → ${sol.order[0] + 1}`;
+
     const seen = new Set();
     const items = sol.warnings.map(warningText).filter(x => (seen.has(x.text) ? false : seen.add(x.text)));
     warnEl.innerHTML = items.length
@@ -360,8 +404,37 @@ export function createMultiBelt({ t, toast }) {
     badge.textContent = items.length ? fmt(t('mbStatusWarn'), { n: items.length }) : t('mbStatusOk');
   }
 
+  // 依目前設定求解；自動排序時先決定繞行順序，再把結果對應回清單編號
+  function solve() {
+    let order, excluded = [];
+    if (state.autoOrder) ({ order, excluded } = autoOrder(state.wheels, state.beltType));
+    else order = state.wheels.map((_, i) => i);
+    const raw = solveMultiBelt(order.map(i => state.wheels[i]), state.beltType);
+    const map = k => order[k];
+    raw.order = order;
+    raw.excluded = excluded;
+    if (raw.pair) raw.pair = raw.pair.map(map);
+    raw.warnings = raw.warnings.map(w => ({
+      ...w,
+      index: w.index === undefined ? undefined : map(w.index),
+      from: w.from === undefined ? undefined : map(w.from),
+      to: w.to === undefined ? undefined : map(w.to)
+    }));
+    excluded.forEach(i => raw.warnings.push({ code: 'notOnBelt', index: i }));
+    if (raw.valid) {
+      const ws = new Array(state.wheels.length);
+      raw.wheels.forEach((r, k) => { ws[map(k)] = { ...r, index: map(k) }; });
+      excluded.forEach(i => {
+        ws[i] = { index: i, excluded: true, r: effectiveRadius(state.wheels[i], state.beltType), wrap: 0, wrapDeg: 0, mesh: null, contact: 'none', ccw: null };
+      });
+      raw.wheels = ws;
+      raw.segs = raw.segs.map(g => ({ ...g, from: map(g.from), to: map(g.to) }));
+    }
+    return raw;
+  }
+
   function update() {
-    sol = solveMultiBelt(state.wheels, state.beltType);
+    sol = solve();
     renderResults();
     save();
     if (!view.fitted) fitView();
@@ -389,12 +462,13 @@ export function createMultiBelt({ t, toast }) {
       minX = Math.min(minX, w.x - r); maxX = Math.max(maxX, w.x + r);
       minY = Math.min(minY, w.y - r); maxY = Math.max(maxY, w.y + r);
     });
-    const pad = 48;
-    const sx = (rect.width - pad * 2) / Math.max(1, maxX - minX);
-    const sy = (rect.height - pad * 2) / Math.max(1, maxY - minY);
+    // 上方留給工具列與編號標籤，下方留給圖例
+    const padX = 48, padTop = 96, padBottom = 72;
+    const sx = (rect.width - padX * 2) / Math.max(1, maxX - minX);
+    const sy = (rect.height - padTop - padBottom) / Math.max(1, maxY - minY);
     view.scale = Math.max(0.2, Math.min(sx, sy, 12));
     view.ox = rect.width / 2 - ((minX + maxX) / 2) * view.scale;
-    view.oy = rect.height / 2 + ((minY + maxY) / 2) * view.scale;
+    view.oy = padTop + (rect.height - padTop - padBottom) / 2 + ((minY + maxY) / 2) * view.scale;
     view.fitted = true;
   }
 
@@ -460,12 +534,22 @@ export function createMultiBelt({ t, toast }) {
       const c = w2s(w.x, w.y);
       const pr = physicalRadius(w) * view.scale;
       const isPulley = w.kind === 'pulley';
+      const off = sol && sol.valid && sol.wheels[i] && sol.wheels[i].excluded;
+      ctx.globalAlpha = off ? 0.45 : 1;
       const bad = sol && sol.warnings.some(x => x.index === i && (x.code === 'pulleyOnBack' || x.code === 'wrapSuspicious' || x.code === 'spanHitsWheel'));
       ctx.beginPath();
       ctx.arc(c.x, c.y, pr, 0, Math.PI * 2);
       ctx.fillStyle = isPulley ? paint.primarySurface : paint.surface2;
       ctx.fill();
-      ctx.lineWidth = drag && drag.i === i ? 3 : 2;
+      if (i === selected) {
+        ctx.save();
+        ctx.lineWidth = 6;
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = paint.primary;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.lineWidth = i === selected ? 3 : 2;
       ctx.strokeStyle = bad ? paint.danger : (isPulley ? paint.primary : paint.muted);
       ctx.stroke();
       if (isPulley) {
@@ -482,6 +566,7 @@ export function createMultiBelt({ t, toast }) {
       ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
       ctx.fillStyle = isPulley ? paint.primary : paint.muted;
       ctx.fill();
+      ctx.globalAlpha = 1;
     });
 
     // 皮帶
@@ -516,16 +601,38 @@ export function createMultiBelt({ t, toast }) {
       ctx.fillStyle = w.kind === 'pulley' ? paint.white : paint.text;
       ctx.fillText(label, lx, ly + 0.5);
     });
+
+    // 選取中的輪子顯示座標
+    if (selected >= 0 && state.wheels[selected]) {
+      const w = state.wheels[selected];
+      const c = w2s(w.x, w.y);
+      const pr = Math.max(physicalRadius(w) * view.scale, 8);
+      const txt = `X ${w.x}  Y ${w.y}`;
+      ctx.font = `600 12px ${paint.font}`;
+      const tw = ctx.measureText(txt).width + 12;
+      const ly = c.y + pr + 16;
+      ctx.fillStyle = paint.surface;
+      ctx.strokeStyle = paint.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(c.x - tw / 2, ly - 10, tw, 20, 4); else ctx.rect(c.x - tw / 2, ly - 10, tw, 20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = paint.text;
+      ctx.fillText(txt, c.x, ly + 0.5);
+    }
   }
 
   function hitWheel(px, py) {
-    for (let i = state.wheels.length - 1; i >= 0; i--) {
-      const w = state.wheels[i];
+    // 取最近的輪子；小輪至少有 18px 的點選範圍
+    let best = -1, bestD = Infinity;
+    state.wheels.forEach((w, i) => {
       const c = w2s(w.x, w.y);
-      const r = Math.max(physicalRadius(w) * view.scale, 14);
-      if (Math.hypot(px - c.x, py - c.y) <= r) return i;
-    }
-    return -1;
+      const r = Math.max(physicalRadius(w) * view.scale, 18);
+      const d = Math.hypot(px - c.x, py - c.y);
+      if (d <= r && d < bestD) { best = i; bestD = d; }
+    });
+    return best;
   }
 
   function localPoint(e) {
@@ -533,12 +640,25 @@ export function createMultiBelt({ t, toast }) {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
+  function moveWheel(i, x, y) {
+    const w = state.wheels[i];
+    w.x = Math.round(x * 2) / 2;
+    w.y = Math.round(y * 2) / 2;
+    syncXYInputs(i);
+    sol = solve();
+    renderResults();
+    draw();
+  }
+
   canvas.addEventListener('pointerdown', e => {
+    if (e.button === 2) return;
     const p = localPoint(e);
     const i = hitWheel(p.x, p.y);
+    canvas.focus({ preventScroll: true });
     if (i >= 0) {
       const wpt = s2w(p.x, p.y);
-      drag = { i, dx: state.wheels[i].x - wpt.x, dy: state.wheels[i].y - wpt.y };
+      drag = { i, dx: state.wheels[i].x - wpt.x, dy: state.wheels[i].y - wpt.y, moved: false };
+      select(i, true);
     } else {
       drag = { pan: true, sx: p.x, sy: p.y, ox: view.ox, oy: view.oy };
     }
@@ -558,21 +678,41 @@ export function createMultiBelt({ t, toast }) {
       return;
     }
     const wpt = s2w(p.x, p.y);
-    const w = state.wheels[drag.i];
-    w.x = Math.round((wpt.x + drag.dx) * 2) / 2;
-    w.y = Math.round((wpt.y + drag.dy) * 2) / 2;
-    syncXYInputs(drag.i);
-    sol = solveMultiBelt(state.wheels, state.beltType);
-    renderResults();
-    draw();
+    drag.moved = true;
+    moveWheel(drag.i, wpt.x + drag.dx, wpt.y + drag.dy);
   });
   const endDrag = () => {
-    if (drag && !drag.pan) save();
+    if (drag && !drag.pan && drag.moved) save();
     drag = null;
     draw();
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+
+  // 雙擊空白處：在該位置新增惰輪（自動排序會幫它接進最近的皮帶段）
+  canvas.addEventListener('dblclick', e => {
+    const p = localPoint(e);
+    if (hitWheel(p.x, p.y) >= 0 || state.wheels.length >= MAX_WHEELS) return;
+    const wpt = s2w(p.x, p.y);
+    state.wheels.push({ kind: 'idler', teeth: 18, od: 22, side: 'inside', x: Math.round(wpt.x * 2) / 2, y: Math.round(wpt.y * 2) / 2 });
+    selected = state.wheels.length - 1;
+    renderList();
+    update();
+    select(selected, true);
+  });
+
+  // 方向鍵微調選取的輪子：1 mm，Shift 10 mm，Alt 0.5 mm
+  canvas.addEventListener('keydown', e => {
+    if (selected < 0 || !state.wheels[selected]) return;
+    const step = e.shiftKey ? 10 : (e.altKey ? 0.5 : 1);
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const w = state.wheels[selected];
+    moveWheel(selected, w.x + d[0], w.y + d[1]);
+    save();
+  });
+
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const p = localPoint(e);
@@ -585,7 +725,14 @@ export function createMultiBelt({ t, toast }) {
   }, { passive: false });
 
   if (window.ResizeObserver) {
-    new ResizeObserver(() => { if (active) { if (!drag) fitView(); draw(); } }).observe(canvas);
+    // 只有畫布尺寸真的改變才重新置中，避免拖曳或輸入時視角跳動
+    new ResizeObserver(() => {
+      if (!active) return;
+      const r = canvas.getBoundingClientRect();
+      const key = `${Math.round(r.width)}x${Math.round(r.height)}`;
+      if (key !== lastSize) { lastSize = key; if (!drag) fitView(); }
+      draw();
+    }).observe(canvas);
   }
 
   // ---------------------------------------------------------------
@@ -598,10 +745,12 @@ export function createMultiBelt({ t, toast }) {
     lines.push(`Belt: ${state.beltType === 'double' ? 'Double-sided (DD5M)' : 'Single-sided (HTD-5M)'}`);
     state.wheels.forEach((w, i) => {
       const r = sol.wheels[i];
+      if (r.excluded) { lines.push(`#${i + 1} not touching belt (inside loop)`); return; }
       const size = w.kind === 'pulley' ? `${w.teeth}T pulley` : `OD ${w.od}mm idler`;
       const mesh = r.mesh !== null && r.contact === 'teeth' ? ` | mesh ${r.mesh}T` : '';
       lines.push(`#${i + 1} ${size} @ (${w.x}, ${w.y}) ${w.side} | pitch R ${r.r.toFixed(2)}mm | wrap ${r.wrapDeg.toFixed(1)}°${mesh}`);
     });
+    lines.push(`Belt order: ${sol.order.map(i => i + 1).join(' -> ')}`);
     lines.push(`Pitch length: ${sol.totalLen.toFixed(2)} mm (${sol.teethExact.toFixed(2)} T)`);
     lines.push(`Suggested belts: ${sol.teethUp}T (${sol.teethUp * HTD5M.pitch} mm) / ${sol.teethDown}T (${sol.teethDown * HTD5M.pitch} mm)`);
     sol.warnings.forEach(w => lines.push(`! ${warningText(w).text}`));
