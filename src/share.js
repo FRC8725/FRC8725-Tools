@@ -1,4 +1,4 @@
-// 分享：把配置編進網址（#/belt?s=… / #/ratio?s=…），以及把畫布加上標註輸出成 PNG。
+// 分享：分享代碼、分享連結（#/belt?s=代碼），以及把畫布加上標註輸出成 PNG。
 // 純前端，不經過伺服器；網址裡的資料只有輪子／齒輪的數值。
 
 function toBase64Url(str) {
@@ -15,23 +15,62 @@ function fromBase64Url(s) {
   return new TextDecoder().decode(bytes);
 }
 
-export function encodeShare(obj) {
-  return toBase64Url(JSON.stringify(obj));
+// 分享代碼：8725 + 種類（B 皮帶／G 齒輪）+ 版本 1 + z（壓縮）或 j（純 JSON）+ "." + base64url
+// 例：8725B1z.y0rKz8nPS…  代碼和分享連結用同一種編碼，對方貼上代碼或打開連結都能載入。
+async function deflate(str) {
+  if (typeof CompressionStream === 'undefined') return null;
+  const cs = new Blob([new TextEncoder().encode(str)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(cs).arrayBuffer());
+}
+async function inflate(bytes) {
+  const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new TextDecoder().decode(await new Response(ds).arrayBuffer());
+}
+function bytesToB64u(bytes) {
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64uToBytes(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 }
 
-export function shareUrl(route, obj) {
+export async function encodeCode(kind, obj) {
+  const json = JSON.stringify(obj);
+  try {
+    const z = await deflate(json);
+    if (z) return `8725${kind}1z.${bytesToB64u(z)}`;
+  } catch (_) { /* 改用純 JSON */ }
+  return `8725${kind}1j.${toBase64Url(json)}`;
+}
+
+// 接受代碼本身、含代碼的分享連結，或舊版連結；回傳 { kind: 'B'|'G', data } 或 null
+export async function decodeCode(text) {
+  const raw = String(text || '').trim();
+  const m = raw.match(/8725([BG])1([zj])\.([A-Za-z0-9_-]+)/);
+  try {
+    if (m) {
+      const json = m[2] === 'z' ? await inflate(b64uToBytes(m[3])) : fromBase64Url(m[3]);
+      return { kind: m[1], data: JSON.parse(json) };
+    }
+    const legacy = raw.match(/#\/(belt|ratio)\?s=([A-Za-z0-9_-]+)/);
+    if (legacy) return { kind: legacy[1] === 'belt' ? 'B' : 'G', data: JSON.parse(fromBase64Url(legacy[2])) };
+  } catch (_) { return null; }
+  return null;
+}
+
+export async function shareUrl(route, kind, obj) {
   const base = location.href.split('#')[0];
-  return `${base}#/${route}?s=${encodeShare(obj)}`;
+  return `${base}#/${route}?s=${await encodeCode(kind, obj)}`;
 }
 
-// 讀取網址裡的分享資料；讀到後把 ?s= 從網址拿掉，避免重新整理又覆蓋一次
-export function takeSharedFromHash(route) {
-  const m = location.hash.match(new RegExp(`^#/${route}\\?s=([A-Za-z0-9_-]+)`));
+// 從網址取出分享代碼（不解碼），並把 ?s= 從網址拿掉，避免重新整理又覆蓋一次
+export function takeShareCodeFromHash() {
+  const m = location.hash.match(/^#\/(belt|ratio)\?s=([A-Za-z0-9_.-]+)/);
   if (!m) return null;
-  let data = null;
-  try { data = JSON.parse(fromBase64Url(m[1])); } catch (_) { data = null; }
-  try { history.replaceState(null, '', `${location.pathname}${location.search}#/${route}`); } catch (_) { location.hash = `#/${route}`; }
-  return data;
+  try { history.replaceState(null, '', `${location.pathname}${location.search}#/${m[1]}`); } catch (_) { location.hash = `#/${m[1]}`; }
+  return { route: m[1], code: m[2].includes('.') ? m[2] : `#/${m[1]}?s=${m[2]}` };
 }
 
 export async function copyText(text) {

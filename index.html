@@ -479,7 +479,8 @@
               <button type="button" class="button button--sm" id="btnResetView">置中視角</button>
               <button type="button" class="button button--sm" id="btnPreset">載入示意圖預設</button>
               <button type="button" class="button button--sm" id="btnRatioPng" style="display:none;">匯出圖片</button>
-              <button type="button" class="button button--sm" id="btnRatioShare" style="display:none;">複製分享連結</button>
+              <button type="button" class="button button--sm" id="btnRatioShare" style="display:none;">複製分享代碼</button>
+              <button type="button" class="button button--sm" id="btnRatioPaste" style="display:none;">貼上代碼載入</button>
               <span class="hud-hint" id="canvasHudHint">
                 左鍵拖曳惰輪 · 滾輪縮放 · 空白鍵+左鍵或右鍵平移
               </span>
@@ -613,9 +614,8 @@
                   </div>
                   <ul class="mb-save-list" id="mbSaveList"></ul>
                   <div class="mb-save-tools">
-                    <button type="button" class="button button--sm" id="mbSaveExport"><span id="mbSaveExportText">匯出檔案</span></button>
-                    <button type="button" class="button button--sm" id="mbSaveImport"><span id="mbSaveImportText">匯入檔案</span></button>
-                    <input type="file" id="mbSaveFile" accept="application/json,.json" hidden />
+                    <button type="button" class="button button--sm" id="mbCopyCode"><span id="mbCopyCodeText">複製分享代碼</span></button>
+                    <button type="button" class="button button--sm" id="mbPasteCode"><span id="mbPasteCodeText">貼上代碼載入</span></button>
                   </div>
                 </div>
               </div>

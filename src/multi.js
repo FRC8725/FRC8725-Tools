@@ -6,7 +6,7 @@ import {
 } from './multi-core.js';
 import { confirmDialog } from './ui/dialog.js';
 import { escapeHtml } from './ui/dom.js';
-import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './share.js';
+import { shareUrl, encodeCode, copyText, exportAnnotatedPng } from './share.js';
 
 const STORAGE_KEY = 'frc8725.tools.multiBelt';
 const MAX_WHEELS = 10;
@@ -81,12 +81,20 @@ function normalize(st) {
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
+// 外部來的配置（存檔、分享代碼）要先檢查，避免壞資料讓頁面崩潰
+function validSetup(st) {
+  return !!(st && typeof st === 'object' && Array.isArray(st.wheels) && st.wheels.length >= 2 && st.wheels.length <= MAX_WHEELS &&
+    st.wheels.every(w => w && typeof w === 'object' && (w.kind === 'pulley' || w.kind === 'idler') &&
+      Number.isFinite(+w.x) && Math.abs(+w.x) < 5000 && Number.isFinite(+w.y) && Math.abs(+w.y) < 5000 &&
+      (w.kind === 'pulley' ? (+w.teeth >= 10 && +w.teeth <= 200) : (+w.od >= 3 && +w.od <= 300))));
+}
+
 function readColor(el, name) {
   el.style.color = `var(${name})`;
   return getComputedStyle(el).color;
 }
 
-export function createMultiBelt({ t, toast }) {
+export function createMultiBelt({ t, toast, pasteCode }) {
   const root = document.getElementById('multiView');
   const canvas = document.getElementById('multiCanvas');
   const ctx = canvas.getContext('2d');
@@ -94,11 +102,7 @@ export function createMultiBelt({ t, toast }) {
   const tableEl = document.getElementById('mbResultTable');
   const warnEl = document.getElementById('mbWarnings');
 
-  const shared = takeSharedFromHash('belt');
-  const sharedOk = !!(shared && Array.isArray(shared.wheels) && shared.wheels.length >= 2 && shared.wheels.length <= MAX_WHEELS &&
-    shared.wheels.every(w => w && Number.isFinite(+w.x) && Number.isFinite(+w.y)));
-  let state = normalize(sharedOk ? shared : (load() || clone(PRESETS.two)));
-  let sharedPending = sharedOk;
+  let state = normalize(load() || clone(PRESETS.two));
   const hist = { stack: [], ptr: -1, timer: 0, restoring: false, typing: false };
   const typing = fn => { hist.typing = true; try { fn(); } finally { hist.typing = false; } };
   let expanded = -1;
@@ -169,7 +173,7 @@ export function createMultiBelt({ t, toast }) {
     set('mbStatMeshLabel', 'mbStatMesh');
     set('mbCardBeltTitle', 'mbCardBelt');
     ['mbCardSavesTitle:mbCardSaves', 'mbSaveNameLabel:mbSaveName', 'mbSaveBtnText:mbSave', 'mbSaveSearchLabel:mbSaveSearch',
-      'mbSaveExportText:mbSaveExport', 'mbSaveImportText:mbSaveImport'].forEach(x => { const [id, key] = x.split(':'); set(id, key); });
+      'mbCopyCodeText:mbCopyCode', 'mbPasteCodeText:mbPasteCode'].forEach(x => { const [id, key] = x.split(':'); set(id, key); });
     document.getElementById('mbSaveName').placeholder = t('mbSaveNamePh');
     document.getElementById('mbSaveSearch').placeholder = t('mbSaveSearchPh');
     renderSaves();
@@ -462,7 +466,7 @@ export function createMultiBelt({ t, toast }) {
     return st;
   }
   document.getElementById('mbShareLink').addEventListener('click', async () => {
-    const url = shareUrl('belt', sharePayload());
+    const url = await shareUrl('belt', 'B', sharePayload());
     toast(t(await copyText(url) ? 'mbShareCopied' : 'mbShareFailed'));
   });
   document.getElementById('mbExportPng').addEventListener('click', async () => {
@@ -518,7 +522,7 @@ export function createMultiBelt({ t, toast }) {
     try { localStorage.setItem(SAVES_KEY, JSON.stringify(list)); return true; } catch (_) { toast(t('mbSaveFailed')); return false; }
   }
   function validSave(e) {
-    return e && typeof e.name === 'string' && e.state && Array.isArray(e.state.wheels) && e.state.wheels.length >= 2;
+    return e && typeof e.name === 'string' && validSetup(e.state);
   }
   function saveSummary() {
     const s = { mode: T().mode, wheels: state.wheels.length, teeth: null, center: null, length: null };
@@ -554,6 +558,7 @@ export function createMultiBelt({ t, toast }) {
         <span class="mb-save-name" title="${escapeHtml(e.name)}">${escapeHtml(e.name)}</span>
         <span class="mb-save-meta num">${escapeHtml(saveMeta(e))}</span>
         <button type="button" class="button button--sm" data-save-load="${escapeHtml(e.id)}">${escapeHtml(t('mbSaveLoad'))}</button>
+        <button type="button" class="icon-button" data-save-code="${escapeHtml(e.id)}" aria-label="${escapeHtml(fmt(t('mbSaveCodeAria'), { name: e.name }))}" title="${escapeHtml(t('mbCopyCode'))}"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-clipboard.svg#icon-clipboard"></use></svg></button>
         <button type="button" class="icon-button" data-save-del="${escapeHtml(e.id)}" aria-label="${escapeHtml(fmt(t('mbSaveDeleteAria'), { name: e.name }))}" title="${escapeHtml(t('mbSaveDelete'))}"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-close.svg#icon-close"></use></svg></button>
       </li>`).join('');
   }
@@ -616,55 +621,23 @@ export function createMultiBelt({ t, toast }) {
     if (currentSaveId === id) currentSaveId = '';
     renderSaves();
   }
-  function exportSaves() {
-    const list = loadSaves();
-    if (!list.length) { toast(t('mbSaveEmpty')); return; }
-    const blob = new Blob([JSON.stringify({ app: 'frc8725-belt', version: 1, saves: list }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `frc8725-belt-configs-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-  async function importSaves(file) {
-    try {
-      const data = JSON.parse(await file.text());
-      const incoming = (Array.isArray(data) ? data : data && data.saves) || [];
-      const good = incoming.filter(validSave);
-      if (!good.length) { toast(t('mbSaveImportBad')); return; }
-      const list = loadSaves();
-      const ids = new Set(list.map(e => e.id));
-      let added = 0;
-      good.forEach(e => {
-        const entry = { ...e, id: e.id && !ids.has(e.id) ? String(e.id) : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` };
-        if (list.some(x => x.name === entry.name && JSON.stringify(x.state) === JSON.stringify(entry.state))) return;
-        ids.add(entry.id);
-        list.push(entry);
-        added++;
-      });
-      if (!writeSaves(list)) return;
-      renderSaves();
-      toast(added ? fmt(t('mbSaveImported'), { n: added }) : t('mbSaveImportNone'));
-    } catch (_) { toast(t('mbSaveImportBad')); }
-  }
   document.getElementById('mbSaveBtn').addEventListener('click', saveCurrent);
   document.getElementById('mbSaveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } });
   document.getElementById('mbSaveSearch').addEventListener('input', renderSaves);
   document.getElementById('mbSaveList').addEventListener('click', e => {
     const l = e.target.closest('[data-save-load]');
     if (l) { loadSave(l.dataset.saveLoad); return; }
+    const c = e.target.closest('[data-save-code]');
+    if (c) { const it = loadSaves().find(x => x.id === c.dataset.saveCode); if (it) copyCodeFor(it.state); return; }
     const d = e.target.closest('[data-save-del]');
     if (d) deleteSave(d.dataset.saveDel);
   });
-  document.getElementById('mbSaveExport').addEventListener('click', exportSaves);
-  document.getElementById('mbSaveImport').addEventListener('click', () => document.getElementById('mbSaveFile').click());
-  document.getElementById('mbSaveFile').addEventListener('change', e => {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (f) importSaves(f);
-  });
+  async function copyCodeFor(st) {
+    const code = await encodeCode('B', st);
+    toast(t(await copyText(code) ? 'mbCodeCopied' : 'mbShareFailed'));
+  }
+  document.getElementById('mbCopyCode').addEventListener('click', () => copyCodeFor(sharePayload()));
+  document.getElementById('mbPasteCode').addEventListener('click', () => pasteCode && pasteCode());
 
   // ---------------------------------------------------------------
   // 單位（內部一律 mm）
@@ -1697,12 +1670,10 @@ export function createMultiBelt({ t, toast }) {
       view.fitted = false;
       update();
       recordNow();
-      if (sharedPending) { sharedPending = false; save(); toast(t('mbShareLoaded')); }
     },
-    tryLoadShared() {
-      const d = takeSharedFromHash('belt');
-      if (!(d && Array.isArray(d.wheels) && d.wheels.length >= 2 && d.wheels.length <= MAX_WHEELS)) return false;
-      state = normalize(d);
+    applyShared(d) {
+      if (!validSetup(d)) return false;
+      state = normalize(clone(d));
       currentSaveId = '';
       selected = -1; expanded = -1;
       if (active) { renderStatic(); renderList(); view.fitted = false; update(); }

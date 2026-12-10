@@ -2,7 +2,9 @@ import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { createMultiBelt } from './multi.js';
-import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './share.js';
+import { encodeCode, decodeCode, takeShareCodeFromHash, copyText, exportAnnotatedPng } from './share.js';
+import { openDialog } from './ui/dialog.js';
+import { escapeHtml } from './ui/dom.js';
 
 (function() {
   const PITCH = 5.0;                     // HTD-5M 齒距 5mm
@@ -720,7 +722,8 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
     document.getElementById('btnResetView').textContent = t('resetView');
     document.getElementById('btnPreset').textContent = t('loadPreset');
     document.getElementById('btnRatioPng').textContent = t('mbExportPng');
-    document.getElementById('btnRatioShare').textContent = t('mbShareLink');
+    document.getElementById('btnRatioShare').textContent = t('mbCopyCode');
+    document.getElementById('btnRatioPaste').textContent = t('mbPasteCode');
 
     document.getElementById('legPulley').textContent = t('legPulley');
     document.getElementById('legIdler').textContent = t('legIdler');
@@ -838,6 +841,7 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
     document.getElementById('btnPreset').style.display = isMode4 ? 'none' : 'inline-flex';
     document.getElementById('btnRatioPng').style.display = state.mode === 3 ? 'inline-flex' : 'none';
     document.getElementById('btnRatioShare').style.display = state.mode === 3 ? 'inline-flex' : 'none';
+    document.getElementById('btnRatioPaste').style.display = state.mode === 3 ? 'inline-flex' : 'none';
     document.getElementById('camHudQuickBar').style.display = isMode4 ? 'flex' : 'none';
 
     const specBadge = document.getElementById('topbarSpecBadge');
@@ -3127,37 +3131,73 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
 
   // 舊網址 #/tension、#/length、#/multi 都導到皮帶計算
   // 齒輪比頁：分享連結與匯出圖片
-  function loadRatioShared(live) {
-    const d = takeSharedFromHash('ratio');
-    if (!d || !Array.isArray(d.gearNodes) || !d.gearNodes.length || d.gearNodes.length > 40) return false;
+  function applyRatioShared(d) {
+    if (!d || !Array.isArray(d.gearNodes) || !d.gearNodes.length || d.gearNodes.length > 40 || !d.gearNodes.every(n => n && typeof n === 'object')) return false;
     const nodes = d.gearNodes.map((n, i) => ({
       id: Number.isFinite(+n.id) ? +n.id : i + 1,
       name: String(n.name || '').slice(0, 28),
       teeth: Math.max(6, Math.min(400, Math.round(+n.teeth) || 18)),
       type: n.type === 'pulley' ? 'pulley' : 'gear',
       role: ['input', 'output'].includes(n.role) ? n.role : 'none',
-      x: +n.x || 0, y: +n.y || 0, phase: +n.phase || 0
+      x: Math.max(-5000, Math.min(5000, +n.x || 0)), y: Math.max(-5000, Math.min(5000, +n.y || 0)), phase: +n.phase || 0
     }));
     const links = (Array.isArray(d.gearLinks) ? d.gearLinks : [])
-      .filter(l => Number.isInteger(l.a) && Number.isInteger(l.b) && l.a >= 0 && l.b >= 0 && l.a < nodes.length && l.b < nodes.length && l.a !== l.b)
+      .filter(l => l && Number.isInteger(l.a) && Number.isInteger(l.b) && l.a >= 0 && l.b >= 0 && l.a < nodes.length && l.b < nodes.length && l.a !== l.b)
       .map(l => ({ a: l.a, b: l.b, kind: l.kind === 'belt' ? 'belt' : 'mesh' }));
     state.gearNodes = nodes;
     state.gearLinks = links;
-    if (live) {
-      renderGearItemCards();
-      resetView();
-      updateAll();
-      recordHistory();
-      showToast(t('ratioShareLoaded'));
-    }
+    if (state.mode !== 3) setMode(3, true);
+    renderGearItemCards();
+    resetView();
+    updateAll();
+    recordHistory();
     return true;
   }
+
+  // 分享代碼：自動判斷是皮帶（B）還是齒輪（G），切到對應頁面載入
+  async function loadShareCode(text) {
+    const r = await decodeCode(text);
+    if (!r) return false;
+    if (r.kind === 'B') {
+      if (state.mode !== 5) setMode(5, true);
+      return multi.applyShared(r.data);
+    }
+    if (r.kind === 'G') {
+      const ok = applyRatioShared(r.data);
+      if (ok) showToast(t('ratioShareLoaded'));
+      return ok;
+    }
+    return false;
+  }
+  function openPasteCodeDialog() {
+    openDialog({
+      title: t('codeDlgTitle'),
+      body: `<p class="mb-note">${escapeHtml(t('codeDlgHelp'))}</p>
+        <label class="field-label" for="shareCodeInput">${escapeHtml(t('codeDlgLabel'))}</label>
+        <textarea id="shareCodeInput" class="share-code-input" spellcheck="false" autocomplete="off" placeholder="8725B1z.…"></textarea>
+        <p class="mb-note mb-bad" id="shareCodeErr" role="alert" hidden></p>`,
+      footer: `<button class="button button--ghost" type="button" data-dialog-close>${escapeHtml(t('cancel'))}</button>
+        <button class="button button--primary" type="button" id="shareCodeLoad">${escapeHtml(t('codeDlgLoad'))}</button>`,
+      onMount(dialog, close) {
+        const go = async () => {
+          const ok = await loadShareCode(dialog.querySelector('#shareCodeInput').value);
+          if (ok) { close(); return; }
+          const err = dialog.querySelector('#shareCodeErr');
+          err.textContent = t('codeDlgBad');
+          err.hidden = false;
+        };
+        dialog.querySelector('#shareCodeLoad').addEventListener('click', go);
+        dialog.querySelector('#shareCodeInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+      }
+    });
+  }
+  document.getElementById('btnRatioPaste').addEventListener('click', openPasteCodeDialog);
   document.getElementById('btnRatioShare').addEventListener('click', async () => {
     const payload = {
       gearNodes: state.gearNodes.map(n => ({ id: n.id, name: n.name, teeth: n.teeth, type: n.type, role: n.role, x: +(+n.x).toFixed(2), y: +(+n.y).toFixed(2) })),
       gearLinks: state.gearLinks.map(l => ({ a: l.a, b: l.b, kind: l.kind }))
     };
-    showToast(t(await copyText(shareUrl('ratio', payload)) ? 'mbShareCopied' : 'mbShareFailed'));
+    showToast(t(await copyText(await encodeCode('G', payload)) ? 'mbCodeCopied' : 'mbShareFailed'));
   });
   document.getElementById('btnRatioPng').addEventListener('click', async () => {
     drawNow();
@@ -3186,8 +3226,8 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
     return 5;
   }
   window.addEventListener('hashchange', () => {
-    if (location.hash.startsWith('#/belt?s=')) multi.tryLoadShared();
-    if (location.hash.startsWith('#/ratio?s=')) loadRatioShared(true);
+    const sh = takeShareCodeFromHash();
+    if (sh) { loadShareCode(sh.code); return; }
     const m = modeFromHash();
     if (m !== state.mode) setMode(m, m === 5 && location.hash !== '#/belt');
   });
@@ -4399,12 +4439,12 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
   });
 
   // 初始化啟動
-  const multi = createMultiBelt({ t, toast });
+  const multi = createMultiBelt({ t, toast, pasteCode: () => openPasteCodeDialog() });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
+  const pendingShare = takeShareCodeFromHash();
   state.mode = modeFromHash();
-  const ratioSharedLoaded = loadRatioShared(false);
 
   applyLanguageStaticText();
   syncInputsFromState();
@@ -4418,5 +4458,5 @@ import { shareUrl, takeSharedFromHash, copyText, exportAnnotatedPng } from './sh
   resetView();
   updateAll();
   recordHistory();
-  if (ratioSharedLoaded) showToast(t('ratioShareLoaded'));
+  if (pendingShare) loadShareCode(pendingShare.code).then(ok => { if (!ok) showToast(t('codeDlgBad')); });
 })();
