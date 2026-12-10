@@ -37,3 +37,10 @@ diff styles/fonts.css  $DS/assets/fonts/fonts.css
 diff -r assets/icons   $DS/assets/icons
 grep -nE "#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(" styles/app.css   # 應無輸出
 ```
+
+## 多輪皮帶系統（#/multi）
+
+- `src/multi-core.js`：純計算（可在 Node 測試）。皮帶節線長 = 相鄰節圓公切線 + 各輪包覆弧長；
+  光面惰輪壓齒面 Dp = D + 2(a + ht)，壓背面 Dp = D + 2(H − a − ht)（Autodesk Inventor）。
+  HTD-5M：ht 2.06、a(PLD) 0.5715、H 3.8 mm（MISUMI）。嚙合齒數 ≥ 6（Gates）。
+- `src/multi.js`：表單、畫布與結果。

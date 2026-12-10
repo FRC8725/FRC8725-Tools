@@ -1,0 +1,186 @@
+// 多輪皮帶系統的幾何計算（純函式，不碰 DOM，可在 Node 直接測試）。
+//
+// 計算方法：皮帶節線長度 = 相鄰兩輪節圓之間的切線長 + 每個輪子上的包覆弧長。
+// - 切線：兩輪接觸面相同（同在內側或同在外側）用外公切線；接觸面相反用內公切線（交叉）。
+//   兩輪特例與 Wikipedia「Belt problem」的開口／交叉皮帶公式一致。
+// - 節圓半徑：皮帶輪用 齒數 × 齒距 ÷ 2π；光面惰輪要加上皮帶表面到節線的距離，
+//   依 Autodesk Inventor「Synchronous Belt Length Calculation」：
+//     惰輪壓齒面：Dp = D + 2(a + ht)
+//     惰輪壓背面：Dp = D + 2(H − a − ht)
+//   a = 節線差 PLD，ht = 齒高，H = 皮帶總厚。HTD-5M 數值取自 MISUMI 規格表。
+// - 嚙合齒數：齒數 × 包角 ÷ 360°（無條件捨去），額定扭力以 ≥ 6 齒嚙合為準（Gates 設計手冊）。
+
+export const HTD5M = Object.freeze({
+  pitch: 5.0,      // 齒距 mm
+  toothH: 2.06,    // 齒高 ht（MISUMI H5M：h = 2.06）
+  pld: 0.5715,     // 節線差 a（MISUMI H5M：PLD = 0.5715）
+  totalH: 3.8,     // 單面皮帶總厚 H（MISUMI H5M：H = 3.8）
+  minMesh: 6       // 小輪建議最少嚙合齒數（Gates）
+});
+
+const TAU = Math.PI * 2;
+
+export function pulleyPitchRadius(teeth, spec = HTD5M) {
+  return (teeth * spec.pitch) / TAU;
+}
+
+// 皮帶輪外徑 = 節徑 − 2 × PLD
+export function pulleyOuterRadius(teeth, spec = HTD5M) {
+  return pulleyPitchRadius(teeth, spec) - spec.pld;
+}
+
+// 輪子在節線上的有效半徑
+// wheel: { kind: 'pulley' | 'idler', teeth, od, side: 'inside' | 'outside' }
+// beltType: 'single'（單面齒）| 'double'（雙面齒）
+export function effectiveRadius(wheel, beltType = 'single', spec = HTD5M) {
+  if (wheel.kind === 'pulley') return pulleyPitchRadius(wheel.teeth, spec);
+  const r = wheel.od / 2;
+  const toothSide = wheel.side === 'inside' || beltType === 'double';
+  return toothSide ? r + spec.toothH + spec.pld : r + (spec.totalH - spec.toothH - spec.pld);
+}
+
+export function physicalRadius(wheel, spec = HTD5M) {
+  return wheel.kind === 'pulley' ? pulleyOuterRadius(wheel.teeth, spec) : wheel.od / 2;
+}
+
+function polygonArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+// 兩輪之間的切線。s = +1 輪子在皮帶左側（皮帶逆時針繞行時的內側），−1 在右側。
+function tangent(c1, c2) {
+  const dx = c2.x - c1.x, dy = c2.y - c1.y;
+  const D = Math.hypot(dx, dy);
+  const k = c2.s * c2.r - c1.s * c1.r;
+  if (D < 1e-9 || Math.abs(k) >= D) return null;
+  const beta = Math.atan2(dy, dx) + Math.acos(k / D); // 左法線方向
+  const lx = Math.cos(beta), ly = Math.sin(beta);
+  const p1 = { x: c1.x - c1.s * c1.r * lx, y: c1.y - c1.s * c1.r * ly };
+  const p2 = { x: c2.x - c2.s * c2.r * lx, y: c2.y - c2.s * c2.r * ly };
+  return { p1, p2, dir: beta - Math.PI / 2, len: Math.sqrt(D * D - k * k) };
+}
+
+function norm(a) {
+  return ((a % TAU) + TAU) % TAU;
+}
+
+// wheels：依皮帶繞行順序排列。回傳每段切線、每輪包角、總長與警告。
+export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M) {
+  const warnings = [];
+  if (!Array.isArray(wheels) || wheels.length < 2) {
+    return { valid: false, error: 'tooFew', warnings };
+  }
+
+  // 以「內側輪」的中心多邊形判斷繞行方向；使用者順序若為順時針，內部反轉成逆時針計算。
+  const insidePts = wheels.filter(w => w.side === 'inside');
+  const area = polygonArea(insidePts.length >= 3 ? insidePts : wheels);
+  const reversed = area < 0;
+  const order = wheels.map((_, i) => i);
+  if (reversed) order.reverse();
+
+  const nodes = order.map(i => {
+    const w = wheels[i];
+    return {
+      index: i,
+      x: w.x, y: w.y,
+      r: effectiveRadius(w, beltType, spec),
+      s: w.side === 'outside' ? -1 : 1
+    };
+  });
+
+  const n = nodes.length;
+  const segs = [];
+  for (let i = 0; i < n; i++) {
+    const seg = tangent(nodes[i], nodes[(i + 1) % n]);
+    if (!seg) {
+      return { valid: false, error: 'overlap', pair: [nodes[i].index, nodes[(i + 1) % n].index], warnings };
+    }
+    seg.from = nodes[i].index;
+    seg.to = nodes[(i + 1) % n].index;
+    segs.push(seg);
+  }
+
+  const result = new Array(wheels.length);
+  let spanLen = 0, arcLen = 0;
+  for (const s of segs) spanLen += s.len;
+
+  for (let i = 0; i < n; i++) {
+    const node = nodes[i];
+    const inSeg = segs[(i - 1 + n) % n], outSeg = segs[i];
+    // 內側輪逆時針包覆，外側輪順時針包覆
+    const wrap = node.s === 1 ? norm(outSeg.dir - inSeg.dir) : norm(inSeg.dir - outSeg.dir);
+    const w = wheels[node.index];
+    const arc = node.r * wrap;
+    arcLen += arc;
+    const startAng = Math.atan2(inSeg.p2.y - node.y, inSeg.p2.x - node.x);
+    const endAng = Math.atan2(outSeg.p1.y - node.y, outSeg.p1.x - node.x);
+    const mesh = w.kind === 'pulley' ? Math.floor((w.teeth * wrap) / TAU + 1e-9) : null;
+    // 皮帶在世界座標依使用者順序前進；內側輪與皮帶同向旋轉
+    const loopCCW = !reversed;
+    const ccw = (node.s === 1) === loopCCW;
+    result[node.index] = {
+      index: node.index,
+      r: node.r,
+      wrap,
+      wrapDeg: (wrap * 180) / Math.PI,
+      arc,
+      mesh,
+      startAng, endAng,
+      ccw,
+      contact: (w.side === 'inside' || beltType === 'double') ? 'teeth' : 'back',
+      // 使用者順序的皮帶方向下，弧從 startAng 依 drawCCW 方向畫到 endAng
+      drawCCW: node.s === 1
+    };
+
+    if (w.kind === 'pulley' && w.side === 'outside' && beltType === 'single') {
+      warnings.push({ code: 'pulleyOnBack', index: node.index });
+    }
+    if (wrap > 1.75 * Math.PI) {
+      warnings.push({ code: 'wrapSuspicious', index: node.index });
+    } else if (wrap < 1e-3) {
+      warnings.push({ code: 'noContact', index: node.index });
+    } else if (w.kind === 'pulley' && mesh < spec.minMesh) {
+      warnings.push({ code: 'lowMesh', index: node.index, mesh });
+    }
+  }
+
+  // 皮帶直線段穿過其他輪子：實際上皮帶會撞到該輪
+  for (const seg of segs) {
+    for (const node of nodes) {
+      if (node.index === seg.from || node.index === seg.to) continue;
+      const vx = seg.p2.x - seg.p1.x, vy = seg.p2.y - seg.p1.y;
+      const L2 = vx * vx + vy * vy || 1;
+      const u = Math.max(0, Math.min(1, ((node.x - seg.p1.x) * vx + (node.y - seg.p1.y) * vy) / L2));
+      const d = Math.hypot(node.x - (seg.p1.x + u * vx), node.y - (seg.p1.y + u * vy));
+      if (d < node.r - 0.5) warnings.push({ code: 'spanHitsWheel', index: node.index, from: seg.from, to: seg.to });
+    }
+  }
+
+  // 簡單閉合迴圈：內側包角總和 − 外側包角總和 = 360°；不等於時代表皮帶路徑交叉（8 字形）或順序有誤
+  let signed = 0;
+  for (const r of result) signed += wheels[r.index].side === 'outside' ? -r.wrap : r.wrap;
+  const crossed = Math.abs(signed - TAU) > 1e-3;
+  if (crossed) warnings.push({ code: 'pathCrossed' });
+
+  const totalLen = spanLen + arcLen;
+  const teethExact = totalLen / spec.pitch;
+  return {
+    valid: true,
+    reversed,
+    crossed,
+    segs,
+    wheels: result,
+    spanLen,
+    arcLen,
+    totalLen,
+    teethExact,
+    teethUp: Math.ceil(teethExact - 1e-9),
+    teethDown: Math.floor(teethExact + 1e-9),
+    warnings
+  };
+}

@@ -1,6 +1,7 @@
 import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
+import { createMultiBelt } from './multi.js';
 
 (function() {
   const PITCH = 5.0;                     // HTD-5M 齒距 5mm
@@ -39,9 +40,9 @@ import { confirmDialog } from './ui/dialog.js';
       black: readColor(probe, '--color-black')
     };
     probe.remove();
-    // 領域色由 token 混色得出：皮帶輪（主色 + 表面）、皮帶（警示色 + 次要文字）、惰輪（次要文字 + 表面）
-    raw.pulley = mix(raw.primary, raw.surface2, 0.32);
-    raw.belt = mix(raw.warning, raw.muted, 0.35);
+    // 領域色由 token 混色得出：皮帶輪（主色 + 表面）、皮帶（主色 + 警示色）、惰輪（次要文字 + 表面）
+    raw.pulley = mix(raw.primary, raw.surface2, 0.45);
+    raw.belt = mix(raw.primary, raw.warning, 0.65);
     raw.idler = mix(raw.muted, raw.surface2, 0.75);
     raw.successStrong = mix(raw.success, raw.black, 0.45);
     paint._raw = raw;
@@ -136,7 +137,7 @@ import { confirmDialog } from './ui/dialog.js';
 
   function serializeState() {
     return JSON.stringify({
-      mode: state.mode,
+      mode: state.mode === 5 ? 1 : state.mode,
       inTeeth: state.inTeeth,
       outTeeth: state.outTeeth,
       dx: state.dx,
@@ -211,6 +212,7 @@ import { confirmDialog } from './ui/dialog.js';
     setNavActive('btnMode2', state.mode === 2);
     setNavActive('btnMode3', state.mode === 3);
     setNavActive('btnMode4', state.mode === 4);
+    setNavActive('btnMode5', state.mode === 5);
 
     syncInputsFromState();
     syncModeAndZeroIdlerUI();
@@ -677,6 +679,7 @@ import { confirmDialog } from './ui/dialog.js';
     document.getElementById('navMode2Text').textContent = t('navMode2');
     document.getElementById('navMode3Text').textContent = t('navMode3');
     document.getElementById('navMode4Text').textContent = t('navMode4');
+    document.getElementById('navMode5Text').textContent = t('navMode5');
     document.getElementById('navMode4SubText').textContent = t('navMode4Sub');
     document.getElementById('btnCopyAllText').textContent = t('copyReport');
 
@@ -801,7 +804,8 @@ import { confirmDialog } from './ui/dialog.js';
   function syncModeAndZeroIdlerUI() {
     const isMode3 = state.mode === 3;
     const isMode4 = state.mode === 4;
-    const isBeltMode = !isMode3 && !isMode4;
+    const isMode5 = state.mode === 5;
+    const isBeltMode = state.mode === 1 || state.mode === 2;
 
     document.getElementById('beltSummaryStrip').style.display = isBeltMode ? 'grid' : 'none';
     document.getElementById('beltFormGroup').style.display = isBeltMode ? 'flex' : 'none';
@@ -828,7 +832,7 @@ import { confirmDialog } from './ui/dialog.js';
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
       specBadge.textContent = isMode4 ? t('badgeExperimental') : 'HTD-5M (Pitch 5mm)';
-      specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
+      specBadge.className = isMode4 ? 'badge badge--warning' : 'badge badge--primary';
     }
 
     if (!isMode3) {
@@ -843,7 +847,9 @@ import { confirmDialog } from './ui/dialog.js';
     document.getElementById('mode1Panel').style.display = showBeltPanel ? 'block' : 'none';
 
     document.getElementById('topbarModeDesc').textContent = t('descMode' + state.mode);
-    if (isMode3) {
+    if (isMode5) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarMode5');
+    } else if (isMode3) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode3');
     } else if (isMode4) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode4');
@@ -2323,6 +2329,7 @@ import { confirmDialog } from './ui/dialog.js';
     const stBadge = document.getElementById('stBadge');
     const stDetail = document.getElementById('stDetail');
 
+    if (state.mode === 5) return;
     if (state.mode === 4) {
       draw();
       return;
@@ -2825,6 +2832,7 @@ import { confirmDialog } from './ui/dialog.js';
   }
 
   function drawNow() {
+    if (state.mode === 5) return;
     const rect = syncCanvasAspect();
     ctx.clearRect(0, 0, rect.width, rect.height);
 
@@ -3038,6 +3046,7 @@ import { confirmDialog } from './ui/dialog.js';
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
+      if (state.mode === 5) return;
       if (k === 'z') {
         e.preventDefault();
         if (e.shiftKey) performRedo();
@@ -3055,6 +3064,11 @@ import { confirmDialog } from './ui/dialog.js';
     setNavActive('btnMode2', m === 2);
     setNavActive('btnMode3', m === 3);
     setNavActive('btnMode4', m === 4);
+    setNavActive('btnMode5', m === 5);
+
+    const isMulti = m === 5;
+    document.getElementById('mainWorkbench').hidden = isMulti;
+    if (isMulti) document.getElementById('beltSummaryStrip').style.display = 'none';
 
     syncModeAndZeroIdlerUI();
 
@@ -3065,9 +3079,14 @@ import { confirmDialog } from './ui/dialog.js';
     }
 
     if (updateHash) {
-      const h = m === 1 ? '#/tension' : (m === 2 ? '#/length' : (m === 3 ? '#/ratio' : '#/counter'));
+      const h = ({ 1: '#/tension', 2: '#/length', 3: '#/ratio', 4: '#/counter', 5: '#/multi' })[m];
       history.replaceState(null, '', h);
     }
+    if (isMulti) {
+      multi.activate();
+      return;
+    }
+    multi.deactivate();
     locusDirty = true;
     resetView();
     updateAll();
@@ -3083,6 +3102,7 @@ import { confirmDialog } from './ui/dialog.js';
     renderGearItemCards();
     renderCamDbList();
     updateCameraSidebarDOM();
+    multi.relabel();
     updateAll();
   });
 
@@ -3091,12 +3111,14 @@ import { confirmDialog } from './ui/dialog.js';
     else if (location.hash === '#/ratio') setMode(3, false);
     else if (location.hash === '#/counter') setMode(4, false);
     else if (location.hash === '#/tension') setMode(1, false);
+    else if (location.hash === '#/multi') setMode(5, false);
   });
 
   document.getElementById('btnMode1').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(1, true, true); });
   document.getElementById('btnMode2').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(2, true, true); });
   document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); });
   document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); });
+  document.getElementById('btnMode5').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(5, true, false); });
 
   // 模式四：相機與齒數計數器事件綁定
   function toggleCamFreeze() {
@@ -4121,6 +4143,13 @@ import { confirmDialog } from './ui/dialog.js';
   });
 
   document.getElementById('btnCopyAll').addEventListener('click', () => {
+    if (state.mode === 5) {
+      const txt = multi.reportText();
+      if (!txt) return;
+      navigator.clipboard.writeText(txt);
+      showToast(t('toastReportCopied'));
+      return;
+    }
     if (state.mode === 4) {
       const res = camState.lastResult;
       const Z = res.stableTeeth || res.peakTeeth || 0;
@@ -4248,6 +4277,7 @@ import { confirmDialog } from './ui/dialog.js';
     try { localStorage.setItem(THEME_KEY, theme); } catch (_) {}
     refreshPaint();
     syncThemeButton();
+    multi.refresh();
     draw();
   }
   document.getElementById('btnTheme').addEventListener('click', () => {
@@ -4255,12 +4285,14 @@ import { confirmDialog } from './ui/dialog.js';
   });
 
   // 初始化啟動
+  const multi = createMultiBelt({ t, toast });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();
   if (location.hash === '#/length') state.mode = 2;
   else if (location.hash === '#/ratio') state.mode = 3;
   else if (location.hash === '#/counter') state.mode = 4;
+  else if (location.hash === '#/multi') state.mode = 5;
 
   applyLanguageStaticText();
   syncInputsFromState();

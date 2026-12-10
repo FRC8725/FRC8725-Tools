@@ -48,6 +48,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-box.svg#icon-box"></use></svg>
             <span id="navMode2Text">模式二：算皮帶長度</span>
           </a>
+          <a class="nav-link" href="#/multi" id="btnMode5">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-layers.svg#icon-layers"></use></svg>
+            <span id="navMode5Text">多輪皮帶系統</span>
+          </a>
           <a class="nav-link nav-link-spaced" href="#/ratio" id="btnMode3">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-link.svg#icon-link"></use></svg>
             <span id="navMode3Text">齒輪比計算</span>
@@ -68,7 +72,7 @@
         <div class="tool-head-title">
           <div class="row">
             <h1 id="topbarModeTitle">模式一：固定皮帶長度找惰輪位置</h1>
-            <span class="tag" id="topbarSpecBadge">HTD-5M (Pitch 5mm)</span>
+            <span class="badge badge--primary" id="topbarSpecBadge">HTD-5M (Pitch 5mm)</span>
           </div>
           <p id="topbarModeDesc">固定皮帶長度，求惰輪要放在哪裡才會剛好張緊。</p>
         </div>
@@ -88,7 +92,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-zap.svg#icon-zap"></use></svg>
             <span id="btnThemeText">白色主題</span>
           </button>
-          <button type="button" class="button" id="btnCopyAll">
+          <button type="button" class="button button--primary" id="btnCopyAll">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-clipboard.svg#icon-clipboard"></use></svg>
             <span id="btnCopyAllText">複製報告</span>
           </button>
@@ -142,7 +146,7 @@
       </section>
 
       <!-- 主工作檯 (.workbench) -->
-      <div class="workbench">
+      <div class="workbench" id="mainWorkbench">
         <!-- 左側表單區 (.form-pane，已縮窄為 336px) -->
         <aside class="form-pane" id="formPane">
 
@@ -550,6 +554,127 @@
             </ul>
           </div>
         </section>
+      </div>
+
+      <!-- ================= 模式五：多輪皮帶系統 ================= -->
+      <div class="multi-view" id="multiView" hidden>
+        <section class="summary-strip" aria-label="多輪皮帶計算結果">
+          <div class="stat stat-tile stat-tile--highlight">
+            <div class="stat-head">
+              <span class="stat-label" id="mbStatLenLabel">皮帶節線長度</span>
+              <span class="badge badge--primary">EXACT</span>
+            </div>
+            <div class="stat-body">
+              <span class="stat-value num" id="mbResLen">-- mm</span>
+              <span class="stat-note num" id="mbResLenNote"></span>
+            </div>
+          </div>
+          <div class="stat stat-tile">
+            <div class="stat-head">
+              <span class="stat-label" id="mbStatUpLabel">建議皮帶（較長）</span>
+              <span class="tag">UPPER</span>
+            </div>
+            <div class="stat-body">
+              <span class="stat-value num" id="mbResUp">--</span>
+              <span class="stat-note num" id="mbResUpNote"></span>
+            </div>
+          </div>
+          <div class="stat stat-tile">
+            <div class="stat-head">
+              <span class="stat-label" id="mbStatDownLabel">建議皮帶（較短）</span>
+              <span class="tag">LOWER</span>
+            </div>
+            <div class="stat-body">
+              <span class="stat-value num" id="mbResDown">--</span>
+              <span class="stat-note num" id="mbResDownNote"></span>
+            </div>
+          </div>
+          <div class="stat stat-tile">
+            <div class="stat-head">
+              <span class="stat-label" id="mbStatMeshLabel">最少嚙合齒數</span>
+              <span class="badge badge--success" id="mbStatusBadge">OK</span>
+            </div>
+            <div class="stat-body">
+              <span class="stat-value num" id="mbResMesh">--</span>
+              <span class="stat-note num" id="mbResMeshNote"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="workbench">
+          <aside class="form-pane">
+            <div class="pane-group">
+              <div class="card card--flush">
+                <div class="card-head"><h2 id="mbCardBeltTitle">1. 皮帶與範例</h2></div>
+                <div class="card-body">
+                  <div class="form-grid form-grid--2">
+                    <div class="field">
+                      <label class="field-label" id="mbBeltTypeLabel" for="mbBeltType">皮帶種類</label>
+                      <div class="select-wrap"><select id="mbBeltType"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" id="mbPresetLabel" for="mbPreset">載入範例</label>
+                      <div class="select-wrap"><select id="mbPreset"></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card--flush">
+                <div class="card-head">
+                  <h2 id="mbCardWheelsTitle">2. 輪子清單（依皮帶繞行順序）</h2>
+                  <span class="tag" id="mbWheelsHint">可拖曳畫布上的輪子</span>
+                </div>
+                <div class="card-body">
+                  <div id="mbWheelList" class="mb-wheel-list"></div>
+                  <div class="mb-add-row">
+                    <button type="button" class="button button--primary" id="mbAddPulley"><span id="mbAddPulleyText">加皮帶輪</span></button>
+                    <button type="button" class="button" id="mbAddIdler"><span id="mbAddIdlerText">加惰輪</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card--flush">
+                <div class="card-head"><h2 id="mbCardResultTitle">3. 各輪計算結果</h2></div>
+                <div class="card-body">
+                  <div id="mbWarnings" class="mb-warnings" aria-live="polite"></div>
+                  <div id="mbResultTable" class="mb-table-wrap"></div>
+                  <p class="mb-note" id="mbSpeedNote"></p>
+                </div>
+              </div>
+
+              <div class="card card--flush">
+                <div class="card-head"><h2 id="mbCardMethodTitle">計算依據</h2></div>
+                <div class="card-body">
+                  <p class="mb-note" id="mbMethodBody"></p>
+                  <ul class="mb-sources">
+                    <li><a href="https://help.autodesk.com/cloudhelp/2026/ENU/Inventor-Help/files/GUID-2BA82DFF-B8A6-4021-832D-0DF0D6BB2298.htm" target="_blank" rel="noopener">Autodesk Inventor · Synchronous Belt Length Calculation</a></li>
+                    <li><a href="https://en.wikipedia.org/wiki/Belt_problem" target="_blank" rel="noopener">Wikipedia · Belt problem</a></li>
+                    <li><a href="https://www.chiefdelphi.com/t/how-do-i-calculate-belt-size-for-serpentine-timing-belt/505734" target="_blank" rel="noopener">Chief Delphi · Serpentine timing belt sizing</a></li>
+                    <li><a href="https://vn.misumi-ec.com/vona2/detail/110310527489/" target="_blank" rel="noopener">MISUMI · HTD 5M belt dimensions</a></li>
+                    <li><a href="https://www.uzimex.cz/soubory/20070621_gates_synchronizacni_remeny_en.pdf" target="_blank" rel="noopener">Gates · Synchronous belt design manual (teeth in mesh)</a></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <section class="canvas-pane" aria-label="CAD">
+            <div class="canvas-hud-row">
+              <div class="canvas-hud-top">
+                <button type="button" class="button button--sm" id="mbFit"><span id="mbFitText">置中視角</span></button>
+              </div>
+            </div>
+            <canvas id="multiCanvas" class="multi-canvas" tabindex="0" role="img" aria-label="多輪皮帶系統畫布"></canvas>
+            <div class="canvas-hud-bottom">
+              <div class="legend-list">
+                <div class="legend-node"><span class="swatch swatch--pulley" aria-hidden="true"></span><span id="mbLegPulley">皮帶輪</span></div>
+                <div class="legend-node"><span class="swatch swatch--idler" aria-hidden="true"></span><span id="mbLegIdler">惰輪 / 培林</span></div>
+                <div class="legend-node"><span class="swatch swatch--belt" aria-hidden="true"></span><span id="mbLegBelt">皮帶（節線）</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
   </div>
