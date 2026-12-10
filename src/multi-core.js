@@ -245,7 +245,10 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M, opts =
     // 內側輪逆時針包覆，外側輪順時針包覆
     const wrap = node.s === 1 ? norm(outSeg.dir - inSeg.dir) : norm(inSeg.dir - outSeg.dir);
     const w = wheels[node.index];
-    const arc = node.r * wrap;
+    // 鏈條在鏈輪上是多邊形（每節是一條弦），包覆長度 = 嚙合節數 × 節距 = N × 包角 ÷ 2π × p，
+    // 不是節圓弧長（Machinery's Handbook／ANSI 鏈長公式）；光面惰輪與皮帶仍用弧長。
+    const chainSprocket = spec.kind === 'chain' && w.kind === 'pulley';
+    const arc = chainSprocket ? (spec.pitch * w.teeth * wrap) / TAU : node.r * wrap;
     arcLen += arc;
     const startAng = Math.atan2(inSeg.p2.y - node.y, inSeg.p2.x - node.x);
     const endAng = Math.atan2(outSeg.p1.y - node.y, outSeg.p1.x - node.x);
@@ -262,12 +265,13 @@ export function solveMultiBelt(wheels, beltType = 'single', spec = HTD5M, opts =
       mesh,
       startAng, endAng,
       ccw,
-      contact: (w.side === 'inside' || beltType === 'double') ? 'teeth' : 'back',
+      // 滾子鏈兩面對稱，鏈輪在內側或外側都是正常嚙合
+      contact: (w.side === 'inside' || beltType === 'double' || chainSprocket) ? 'teeth' : 'back',
       // 使用者順序的皮帶方向下，弧從 startAng 依 drawCCW 方向畫到 endAng
       drawCCW: node.s === 1
     };
 
-    if (w.kind === 'pulley' && w.side === 'outside' && beltType === 'single') {
+    if (w.kind === 'pulley' && w.side === 'outside' && beltType === 'single' && !chainSprocket) {
       warnings.push({ code: 'pulleyOnBack', index: node.index });
     }
     if (wrap > 1.75 * Math.PI) {

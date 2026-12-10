@@ -1,0 +1,7 @@
+<svg id="icon-tool-chain" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="7.5" cy="15" r="3.2"/>
+  <path d="M10.27 16.60L11.74 17.45M7.50 18.20L7.50 19.90M4.73 16.60L3.26 17.45M4.73 13.40L3.26 12.55M7.50 11.80L7.50 10.10M10.27 13.40L11.74 12.55"/>
+  <rect x="8" y="3" width="7" height="4.5" rx="2.25"/>
+  <rect x="14" y="3" width="7" height="4.5" rx="2.25"/>
+  <path d="M10.6 15h8.9"/>
+</svg>

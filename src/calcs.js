@@ -336,19 +336,20 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     const per = t('c_perMotor');
     if (arm) {
       tiles([
-        { label: t('c_mech_time'), tag: 'ARM', value: r.reached ? `${f(r.time, 2)} s` : t('c_cant'), note: `${f(Math.abs(p.end - p.start), 0)}° · ${f((r.wMax * 60) / (2 * Math.PI), 0)} rpm max` },
+        { label: t('c_mech_time'), tag: 'ARM', value: r.reached ? `${f(r.time, 2)} s` : (r.timeout ? t('c_mech_tooSlow') : t('c_cant')), note: `${f(Math.abs(p.end - p.start), 0)}° · ${f((r.wMax * 60) / (2 * Math.PI), 0)} rpm max` },
         { label: t('c_mech_hold'), value: `${f(r.holdI, 1)} A ${per}`, note: `${t('c_mech_gMax')} ${f(r.gMax, 1)} N·m` },
         { label: t('c_mech_margin'), value: `${f(r.stallTorque / Math.max(r.gMax, 1e-9), 2)}×`, note: `${t('c_mech_stall')} ${f(r.stallTorque, 1)} N·m` }
       ]);
-      if (!r.reached) w.push({ level: 'danger', text: t('c_mech_cantArm') });
+      if (!r.reached) w.push({ level: 'danger', text: t(r.timeout ? 'c_mech_slowWarn' : 'c_mech_cantArm') });
     } else {
       tiles([
-        { label: t('c_mech_time'), tag: 'ELEV', value: r.reached ? `${f(r.time, 2)} s` : t('c_cant'), note: `${f(p.travel, 0)} mm · ${f(r.vMax, 2)} m/s max` },
+        { label: t('c_mech_time'), tag: 'ELEV', value: r.reached ? `${f(r.time, 2)} s` : (r.timeout ? t('c_mech_tooSlow') : t('c_cant')), note: `${f(p.travel, 0)} mm · ${f(r.vMax, 2)} m/s max` },
         { label: t('c_mech_hold'), value: `${f(r.holdI, 1)} A ${per}`, note: `${t('c_mech_free')} ${f(r.vFree, 2)} m/s` },
         { label: t('c_mech_margin'), value: `${f(r.stallKg / Math.max(p.mass, 1e-9), 2)}×`, note: `${t('c_mech_maxLoad')} ${f(r.stallKg, 1)} kg` }
       ]);
-      if (!r.reached) w.push({ level: 'danger', text: t('c_mech_cantElev') });
+      if (!r.reached) w.push({ level: 'danger', text: t(r.timeout ? 'c_mech_slowWarn' : 'c_mech_cantElev') });
     }
+    if (r.reached) w.push({ level: 'ok', text: t('c_mech_timeNote') });
     if (r.holdI > 40) w.push({ level: 'warning', text: fmt(t('c_mech_hotHold'), { a: f(r.holdI, 0) }) });
     // 齒比掃描：找最快的齒比
     const rows = [];
@@ -377,7 +378,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     }
     [base / 2, base / 1.5, base / 1.25, base, base * 1.25, base * 1.5, base * 2].forEach(g => {
       const q = sim({ ...p, ratio: g });
-      rows.push([`${f(g, 2)} : 1`, q.reached ? `${f(q.time, 2)} s` : t('c_cant'), `${f(q.holdI, 1)} A`, arm ? `${f(q.stallTorque / Math.max(q.gMax, 1e-9), 2)}×` : `${f(q.stallKg / Math.max(p.mass, 1e-9), 2)}×`]);
+      rows.push([`${f(g, 2)} : 1`, q.reached ? `${f(q.time, 2)} s` : (q.timeout ? t('c_mech_tooSlow') : t('c_cant')), `${f(q.holdI, 1)} A`, arm ? `${f(q.stallTorque / Math.max(q.gMax, 1e-9), 2)}×` : `${f(q.stallKg / Math.max(p.mass, 1e-9), 2)}×`]);
     });
     if (best) w.push({ level: 'ok', text: fmt(t('c_mech_best'), { g: f(best.g, 2), s: f(best.time, 2) }) });
     warns(w);

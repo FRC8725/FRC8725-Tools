@@ -1,0 +1,5 @@
+<svg id="icon-tool-mech" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 3v18M12 3v18M2.5 21h11"/>
+  <rect x="4" y="10" width="8" height="6" rx="1"/>
+  <path d="M18.5 17V4M15.5 7l3-3 3 3"/>
+</svg>

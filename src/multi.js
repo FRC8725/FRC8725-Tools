@@ -60,17 +60,41 @@ const PRESETS = {
   }
 };
 
-// 舊版存檔補上新欄位
-function normalize(st) {
-  if (st.autoOrder === undefined) st.autoOrder = true;
-  if (!st.unit) st.unit = 'mm';
-  const old = st.tension || {};
-  if (!st.target) st.target = { mode: 'teeth', teeth: old.teeth || 0, center: 0, a: 0, b: 1 };
+// 舊版存檔補上新欄位，並把外部資料重建成只含已知欄位、型別正確的物件
+// （分享代碼、存檔、localStorage 都會經過這裡，避免把奇怪的字串寫進畫面）
+const COORD_MAX = 5000;
+const clampNum = (v, lo, hi, d) => { const n = +v; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+function normalize(raw) {
+  const st = {};
+  st.beltType = ['single', 'double', 'chain25', 'chain35'].includes(raw.beltType) ? raw.beltType : 'single';
+  st.unit = raw.unit === 'in' ? 'in' : 'mm';
+  st.autoOrder = raw.autoOrder === undefined ? true : !!raw.autoOrder;
+  st.wheels = (Array.isArray(raw.wheels) ? raw.wheels : []).slice(0, MAX_WHEELS).filter(w => w && typeof w === 'object').map(w => {
+    const o = {
+      kind: w.kind === 'idler' ? 'idler' : 'pulley',
+      teeth: Math.round(clampNum(w.teeth, 10, 200, 18)),
+      od: clampNum(w.od, 3, 300, 22),
+      side: w.side === 'outside' ? 'outside' : 'inside',
+      x: clampNum(w.x, -COORD_MAX, COORD_MAX, 0),
+      y: clampNum(w.y, -COORD_MAX, COORD_MAX, 0)
+    };
+    if (w.locked) o.locked = true;
+    return o;
+  });
+  const old = raw.tension && typeof raw.tension === 'object' ? raw.tension : {};
+  const tg = raw.target && typeof raw.target === 'object' ? raw.target : { mode: 'teeth', teeth: old.teeth || 0, center: 0, a: 0, b: 1 };
+  st.target = {
+    mode: tg.mode === 'center' ? 'center' : 'teeth',
+    teeth: Math.round(clampNum(tg.teeth, 0, 2000, 0)),
+    center: clampNum(tg.center, 0, COORD_MAX * 2, 0),
+    a: Number.isInteger(tg.a) ? tg.a : 0,
+    b: Number.isInteger(tg.b) ? tg.b : 1
+  };
   st.tension = {
     idx: Number.isInteger(old.idx) ? old.idx : -1,
-    axis: old.axis || 'free',
+    axis: ['free', 'line', 'x', 'y'].includes(old.axis) ? old.axis : 'free',
     ref: Number.isInteger(old.ref) ? old.ref : 0,
-    auto: old.auto !== undefined ? old.auto : (old.snap !== undefined ? old.snap : true)
+    auto: !!(old.auto !== undefined ? old.auto : (old.snap !== undefined ? old.snap : true))
   };
   const n = st.wheels.length;
   const fix = v => (v >= 0 && v < n ? v : -1);
@@ -145,7 +169,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (raw && Array.isArray(raw.wheels) && raw.wheels.length >= 2) return raw;
+      if (raw && Array.isArray(raw.wheels) && raw.wheels.length >= 2) {
+        const st = normalize(raw);
+        if (st.wheels.length >= 2) return st;
+      }
     } catch (_) { /* 無資料 */ }
     return null;
   }
@@ -346,7 +373,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (!Number.isFinite(v)) return;
     if (f === 'teeth') { if (v < 10 || v > 200) return; state.wheels[i].teeth = Math.round(v); }
     else if (f === 'od') { if (v < 3 || v > 300) return; state.wheels[i].od = v; }
-    else state.wheels[i][f] = fromU(v);
+    else state.wheels[i][f] = clampNum(fromU(v), -COORD_MAX, COORD_MAX, 0);
     typing(update);
   });
 
@@ -1168,7 +1195,9 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     const refR = ref.r, refCCW = ref.ccw, refNum = ref.index + 1;
     const rows = sol.wheels.map((r, i) => {
       const w = state.wheels[i];
-      const speed = refR / r.r;
+      // 兩個都是齒輪（皮帶輪／鏈輪）時用齒數比；鏈輪節圓不是齒數的線性函數，不能用半徑比
+      const refW = state.wheels[ref.index];
+      const speed = (refW.kind === 'pulley' && w.kind === 'pulley') ? refW.teeth / w.teeth : refR / r.r;
       if (r.excluded) {
         return `<tr class="mb-row-off"><td><span class="mb-dot${w.kind === 'idler' ? ' mb-dot--idler' : ''}">${i + 1}</span></td>
           <td>${t('mbContactNone')}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
@@ -1342,8 +1371,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         for (const side of ['outside', 'inside']) {
           const w = { kind: 'idler', od: 22, teeth: 18, side, x: 0, y: 0, added: true };
           const r = effectiveRadius(w, BT(), SPEC());
-          // 外側惰輪：圓心在皮帶外，往內壓 10 mm；內側惰輪：圓心在皮帶外，讓皮帶繞出去
-          const off = side === 'outside' ? r - 10 : -(r + 10);
+          // 兩種都把圓心放在目前皮帶線外側：外側惰輪往內壓 10 mm；內側惰輪離線 r+10，讓皮帶繞出去包住它
+          const off = side === 'outside' ? r - 10 : r + 10;
           w.x = +(px + nx * off).toFixed(2); w.y = +(py + ny * off).toFixed(2);
           out.push(w);
         }
@@ -1352,11 +1381,14 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     return out;
   }
 
-  let fixing = false, fixNote = null;
+  let fixing = false, fixNote = null, fixCancel = false;
+  const cancelled = () => fixCancel;
   async function autoFix() {
     if (fixing || !sol) return;
     if (!needsFix()) { toast(t('mbFixNothing')); return; }
     fixing = true;
+    const startKey = JSON.stringify(state);
+    fixCancel = false;
     const btns = [...document.querySelectorAll('[data-autofix]')];
     btns.forEach(b => { b.disabled = true; b.textContent = t('mbFixRunning'); });
     try {
@@ -1374,7 +1406,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         let ray = null;
         const dists = []; for (let d = 0.5; d <= 400; d *= 1.15) dists.push(d);
         for (const k of movable0) {
-          for (let j = 0; j < 24; j++) {
+          for (let j = 0; j < 24 && performance.now() < deadline && !cancelled(); j++) {
             const ang = (j / 24) * Math.PI * 2, dx = Math.cos(ang), dy = Math.sin(ang);
             const tws = clone(state.wheels);
             for (const d of dists) {
@@ -1418,6 +1450,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         showFixResult(null, (movable0.length ? t('mbFixNoBetter') : t('mbFixAllLocked')) + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
         return;
       }
+      // 修復期間使用者改過配置（或按了取消）就不套用，避免覆蓋新的編輯
+      if (cancelled() || JSON.stringify(state) !== startKey) { toast(t('mbFixAborted')); return; }
       // 套用：座標取到 0.01 mm
       bestWs.forEach(w => { w.x = +w.x.toFixed(2); w.y = +w.y.toFixed(2); delete w.added; });
       const moved = [];
@@ -1747,8 +1781,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
 
   function moveWheel(i, x, y) {
     const w = state.wheels[i];
-    w.x = Math.round(x * 2) / 2;
-    w.y = Math.round(y * 2) / 2;
+    w.x = Math.round(clampNum(x, -COORD_MAX, COORD_MAX, w.x) * 2) / 2;
+    w.y = Math.round(clampNum(y, -COORD_MAX, COORD_MAX, w.y) * 2) / 2;
     if (i === K().idx && K().auto && tensionUsable()) {
       // 自由方向：貼著軌跡走；沿連線：拖曳決定方向、距離自動算；只動 X／Y：拖曳決定另一軸
       let p;

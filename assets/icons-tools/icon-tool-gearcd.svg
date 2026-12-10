@@ -1,0 +1,7 @@
+<svg id="icon-tool-gearcd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="6.5" cy="9" r="2.8"/>
+  <path d="M8.92 10.40L10.31 11.20M6.50 11.80L6.50 13.40M4.08 10.40L2.69 11.20M4.08 7.60L2.69 6.80M6.50 6.20L6.50 4.60M8.92 7.60L10.31 6.80"/>
+  <circle cx="17.5" cy="9" r="2.8"/>
+  <path d="M19.92 10.40L21.31 11.20M17.50 11.80L17.50 13.40M15.08 10.40L13.69 11.20M15.08 7.60L13.69 6.80M17.50 6.20L17.50 4.60M19.92 7.60L21.31 6.80"/>
+  <path d="M6.5 16v5M17.5 16v5M6.5 18.5h11"/>
+</svg>

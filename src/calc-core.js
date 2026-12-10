@@ -14,7 +14,7 @@ export const MOTORS = [
   { id: 'neo', name: 'NEO v1.1', rpm: 5676, Ts: 2.6, Is: 105, If: 1.8, src: 'REV' },
   { id: 'neo550', name: 'NEO 550', rpm: 11000, Ts: 0.97, Is: 100, If: 1.4, src: 'REV' },
   { id: 'falcon', name: 'Falcon 500', rpm: 6380, Ts: 4.69, Is: 257, If: 1.5, src: 'Team 3255' },
-  { id: 'cim', name: 'CIM', rpm: 5310, Ts: 2.425, Is: 131, If: 2.7, src: 'Team 3255' }
+  { id: 'cim', name: 'CIM', rpm: 5310, Ts: 2.425, Is: 133, If: 2.7, src: 'VEX Robotics CIM 規格' }
 ];
 
 export const G = 9.80665;
@@ -72,19 +72,32 @@ export function simElevator(p) {
   const vFree = (mm.kv * p.volts * r * k) / p.ratio;
   const res = { stallKg, holdI, startI: f0.I, vFree, time: NaN, vMax: 0, peakI: f0.I, reached: false, pts: [] };
   if (f0.F <= m * G) return res;
+  // 隱式（線性化）尤拉法：減速比很高時馬達阻尼項很硬，顯式積分會發散。
+  // 步長依預估時間自動調整，最長模擬 max(8 s, 20 × 行程 ÷ 空載速度)。
   let x = 0, v = 0, t = 0;
-  const dt = 0.0005;
+  const tEst = travel / Math.max(vFree, 1e-6);
+  const dt = Math.min(0.002, Math.max(0.0002, tEst / 2000));
+  const tMax = Math.max(8, 20 * tEst);
+  const acc = vv => (forceAt(vv).F - m * G) / m;
   res.pts.push([0, 0, 0]);
-  while (t < 8) {
-    const a = (forceAt(v).F - m * G) / m;
-    v += a * dt;
+  let n = 0;
+  const every = Math.max(1, Math.round(tMax / dt / 400));
+  let guard = 0;
+  while (t < tMax && guard++ < 400000) {
+    const a = acc(v);
+    const h = Math.max(1e-6, Math.abs(v) * 1e-4 + 1e-5);
+    const dadv = (acc(v + h) - a) / h;
+    // 每步速度變化不超過空載速度的 2%（電流限制區間是常數力，沒有阻尼可依靠）
+    const h1 = Math.min(dt, (0.02 * Math.max(vFree, 1e-6)) / Math.max(Math.abs(a), 1e-9));
+    v += (a * h1) / (1 - Math.min(0, dadv) * h1);
     if (v < 0) v = 0;
-    x += v * dt;
-    t += dt;
+    x += v * h1;
+    t += h1;
     if (v > res.vMax) res.vMax = v;
-    if (Math.round(t / dt) % 20 === 0) res.pts.push([t, x, v]);
+    if (++n % every === 0) res.pts.push([t, x, v]);
     if (x >= travel) { res.reached = true; res.time = t; break; }
   }
+  if (!res.reached) res.timeout = true;
   return res;
 }
 
@@ -108,23 +121,37 @@ export function simArm(p) {
   const holdI = gMax / (p.motors * mm.kt * p.ratio * eff);
   const stallTorque = p.motors * mm.kt * motorCurrent(mm, 0, p.volts, p.limit) * p.ratio * eff;
   const res = { gMax, holdI, stallTorque, time: NaN, wMax: 0, reached: false, pts: [] };
+  // 隱式（線性化）尤拉法，理由同電梯
   let u = 0, w = 0, t = 0;
-  const dt = 0.0005;
-  res.pts.push([0, p.start, 0]);
-  while (t < 8) {
-    const th = th0 + s * u;
-    const I = motorCurrent(mm, w * p.ratio, p.volts, p.limit);
+  const wFree = (mm.kv * p.volts) / p.ratio;
+  const tEst = span / Math.max(wFree, 1e-6);
+  const dt = Math.min(0.002, Math.max(0.0002, tEst / 2000));
+  const tMax = Math.max(8, 20 * tEst);
+  const acc = (ww, th) => {
+    const I = motorCurrent(mm, ww * p.ratio, p.volts, p.limit);
     const tm = p.motors * mm.kt * I * p.ratio * eff;
     const tg = s * p.mass * G * L * Math.cos(th);
-    const a = J > 0 ? (tm - tg) / J : 0;
-    w += a * dt;
-    if (w < 0 && u <= 0) { w = 0; if (a <= 0) break; }
-    u += w * dt;
-    t += dt;
+    return J > 0 ? (tm - tg) / J : 0;
+  };
+  res.pts.push([0, p.start, 0]);
+  let n = 0, stuck = false;
+  const every = Math.max(1, Math.round(tMax / dt / 400));
+  let guard = 0;
+  while (t < tMax && guard++ < 400000) {
+    const th = th0 + s * u;
+    const a = acc(w, th);
+    const h = Math.max(1e-6, Math.abs(w) * 1e-4 + 1e-5);
+    const dadw = (acc(w + h, th) - a) / h;
+    const h1 = Math.min(dt, (0.02 * Math.max(wFree, 1e-6)) / Math.max(Math.abs(a), 1e-9));
+    w += (a * h1) / (1 - Math.min(0, dadw) * h1);
+    if (w < 0 && u <= 0) { w = 0; if (a <= 0) { stuck = true; break; } }
+    u += w * h1;
+    t += h1;
     if (w > res.wMax) res.wMax = w;
-    if (Math.round(t / dt) % 20 === 0) res.pts.push([t, ((th0 + s * u) * 180) / Math.PI, w]);
+    if (++n % every === 0) res.pts.push([t, ((th0 + s * u) * 180) / Math.PI, w]);
     if (u >= span) { res.reached = true; res.time = t; break; }
   }
+  if (!res.reached && !stuck) res.timeout = true;
   return res;
 }
 
