@@ -9,7 +9,8 @@ const TOOLS = [
   { id: 'mech', href: '#/mech', status: 'beta' },
   { id: 'tip', href: '#/tip', status: 'beta' },
   { id: 'spring', href: '#/spring', status: 'beta' },
-  { id: 'counter', href: '#/counter', status: 'exp' }
+  { id: 'counter', href: '#/counter', status: 'exp' },
+  { id: 'parts', href: '#/parts', status: 'stable' }
 ];
 const STATUS_CLASS = { stable: 'badge badge--success', beta: 'badge badge--warning', exp: 'badge badge--neutral' };
 
