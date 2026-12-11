@@ -190,9 +190,9 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
     order.push(r);
     buckets[k].sort((a, b) => a.u - b.u).forEach(x => order.push(x.o));
   });
-  // 外側輪把皮帶往內推之後，原本在凸包裡面的內側輪（多半是惰輪）可能就在新的直線段上。
-  // 皮帶段碰到它、而且輪心在迴圈內側 → 把它插進那一段（皮帶會繞過它），不要當成「穿過輪子」。
-  const rest = excluded.slice();
+  // 外側輪把皮帶往內推之後，原本沒算進去的輪子可能就在新的直線段上。
+  // 皮帶段碰到它 → 把它插進那一段（內側輪皮帶從外面繞、外側輪壓皮帶背面），不要當成「穿過輪子」。
+  const rest = excluded.concat(excludedOutside);
   for (let guard = 0; guard < rest.length * 2 && rest.length; guard++) {
     const sol = solveMultiBelt(order.map(i => wheels[i]), beltType, spec, { ccw: true });
     if (!sol.valid) break;
@@ -208,7 +208,10 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
         const side = (vx * (w.y - seg.p1.y) - vy * (w.x - seg.p1.x)) / L; // >0：在迴圈內側（逆時針的左邊）
         // 跟 checkInterference 用同一個「碰到」的距離，這裡插進去，那邊就不會再報穿過
         const r = Math.max(effectiveRadius(w, beltType, spec), physicalRadius(w, spec) + backClearance(spec) - 0.3);
-        if (side > -r && side < r && (!pick || side > pick.side)) pick = { k, side, after: seg.from };
+        if (side <= -r || side >= r) continue;
+        // 內側輪：輪心越靠迴圈內側越該繞進去；外側輪反過來
+        const depth = w.side === 'outside' ? -side : side;
+        if (!pick || depth > pick.depth) pick = { k, depth, after: seg.from };
       }
     }
     if (!pick) break;
@@ -219,7 +222,8 @@ export function autoOrder(wheels, beltType = 'single', spec = HTD5M) {
     order.splice(0, order.length, ...trial);
     rest.splice(rest.indexOf(pick.k), 1);
   }
-  return { order, excluded: rest.concat(excludedOutside), excludedOutside };
+  const restOut = rest.filter(i => wheels[i].side === 'outside');
+  return { order, excluded: rest, excludedOutside: restOut };
 }
 
 function segmentsCross(a, b, c, d) {

@@ -395,7 +395,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (!Number.isFinite(v) || !okRange) return;
     if (f === 'teeth') state.wheels[i].teeth = Math.round(v);
     else if (f === 'od') state.wheels[i].od = v;
-    else state.wheels[i][f] = clampNum(fromU(v), -COORD_MAX, COORD_MAX, 0);
+    else { state.wheels[i][f] = clampNum(fromU(v), -COORD_MAX, COORD_MAX, 0); userPlaced.add(state.wheels[i]); }
     typing(update);
   });
 
@@ -1123,6 +1123,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function recordNow() {
     const snap = JSON.stringify(state);
     if (hist.stack[hist.ptr] === snap) return;
+    // 一鍵修復的第二輪以後：跟第一輪合併成同一步
+    if (hist.merge && hist.ptr > 0) { hist.stack = hist.stack.slice(0, hist.ptr); hist.ptr--; }
     hist.stack = hist.stack.slice(0, hist.ptr + 1);
     hist.stack.push(snap);
     if (hist.stack.length > 80) hist.stack.shift();
@@ -1132,7 +1134,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function scheduleRecord() {
     if (hist.restoring) return;
     clearTimeout(hist.timer);
-    hist.timer = setTimeout(recordNow, 350);
+    hist.pending = true;
+    hist.timer = setTimeout(() => { hist.pending = false; recordNow(); }, 350);
   }
   function syncHistButtons() {
     document.getElementById('mbUndo').disabled = hist.ptr <= 0;
@@ -1148,10 +1151,17 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     renderStatic();
     renderList();
     update();
+    // 載入後的狀態（normalize、自動張緊）可能跟存的字串有些微差異；用載入後的樣子覆蓋這一格，
+    // 不然下一次按上一步時會被當成「新的修改」，把後面的歷史截掉，變成只能退一步
+    hist.stack[ptr] = JSON.stringify(state);
     hist.restoring = false;
     syncHistButtons();
   }
-  function undo() { clearTimeout(hist.timer); recordNow(); restore(hist.ptr - 1); }
+  function undo() {
+    clearTimeout(hist.timer);
+    if (hist.pending) { hist.pending = false; recordNow(); } // 還沒記錄的打字先記下來
+    restore(hist.ptr - 1);
+  }
   function redo() { restore(hist.ptr + 1); }
   document.getElementById('mbUndo').addEventListener('click', undo);
   warnEl.addEventListener('click', e => {
@@ -1663,6 +1673,8 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   }
 
   let fixing = false, fixNote = null, fixCancel = false, improveOpen = false;
+  // 使用者親手放的輪子（拖曳或輸入座標）。一鍵修復第一輪先不動它們，真的解不開才動
+  const userPlaced = new WeakSet();
   var improvePopOpen = false; // var：初始化前就可能被 syncFixButtons 讀到
   let fixIgnoreLen = false;
   let fixMoveW = 0.4; // 移動距離的權重；只有提醒時加重，優先小幅移動
@@ -1674,6 +1686,10 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (!sol) return;
     if (!needsFix()) { toast(t('mbFixNothing')); return; }
     fixing = true;
+    const pass = opts.pass || 1;          // 同一次按鍵裡的第幾輪
+    const origSnap = opts.origSnap || clone(state.wheels); // 第一輪開始前的配置，結果說明都跟它比
+    const origTeeth = opts.origTeeth !== undefined ? opts.origTeeth : Math.round(T().teeth);
+    let again = null;
     const startKey = JSON.stringify(state);
     fixCancel = false;
     const btns = [...document.querySelectorAll('[data-autofix]')];
@@ -1683,9 +1699,11 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       const snap = clone(state.wheels);
       fixSnapLen = snap.length;
       const origin = snap.map(w => ({ x: w.x, y: w.y }));
-      const movable0 = snap.map((w, i) => i).filter(i => !snap[i].locked);
+      // 第一輪：使用者親手放的輪子當成固定；修不好的話下一輪才放開
+      const keep = pass === 1 ? state.wheels.map((w, i) => userPlaced.has(w)) : [];
+      const movable0 = snap.map((w, i) => i).filter(i => !snap[i].locked && !keep[i]);
       const unfix = sol.warnings.filter(w => FIX_UNFIXABLE.has(w.code));
-      const targets = fixTargets();
+      const targets = opts.targets || fixTargets();
       const warnOnly = !targets.danger;
       fixMoveW = warnOnly ? 3 : 0.4; // 只有提醒：移動距離權重加大，寧可小改
       const t0 = performance.now();
@@ -1723,7 +1741,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       }
       // 還沒解決：試著加惰輪（最多 MAX_ADD 個）。一次加一個；單獨一個沒幫助時，再試「兩個一組」。
       let added = 0;
-      const MAX_ADD = 4;
+      const MAX_ADD = Math.max(0, 4 - (snap.length - origSnap.length)); // 同一次按鍵最多共加 4 個惰輪
       if (best.errBad > 0.5) { fixIgnoreLen = true; best = fixScore(bestWs, origin); }
       const rankCands = (ws, s, k) => {
         const cands = idlerCandidates(ws, s);
@@ -1782,11 +1800,13 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
         if (tp) {
           bestWs = tp.tws;
           best = tp.sc;
-          if (tp.n !== Math.round(T().teeth)) tensionNote = fmt(t('mbFixTeethChanged'), { from: Math.round(T().teeth), n: tp.n });
           best.newTeeth = tp.n;
         } else tensionNote = t('mbFixNoTension');
       }
       if (best.bad >= fixScore(snap, origin).bad - 0.5 && !added && !best.newTeeth) {
+        // 第二輪以後沒有再進步：保留前面幾輪的成果，照實說明
+        if (pass === 1 && keep.some(Boolean)) { again = { pass: 2, origSnap, origTeeth, targets }; return; }
+        if (pass > 1 && JSON.stringify(state.wheels) !== JSON.stringify(origSnap)) { reportFix(false, origSnap, origTeeth, targets, '', unfix); return; }
         showFixResult(null, (movable0.length ? t('mbFixNoBetter') : t('mbFixAllLocked')) + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
         return;
       }
@@ -1796,34 +1816,50 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
       // 套用：座標取到 0.001 mm
       bestWs.forEach(w => { w.x = +w.x.toFixed(3); w.y = +w.y.toFixed(3); delete w.added; });
       if (best.newTeeth) T().teeth = best.newTeeth;
-      const moved = [];
-      bestWs.forEach((w, i) => {
-        if (i >= origin.length) return;
-        const d = Math.hypot(w.x - origin[i].x, w.y - origin[i].y);
-        if (d >= 0.01) moved.push({ n: i + 1, d, x: w.x, y: w.y });
-      });
-      const addedIdx = bestWs.map((_, i) => i).filter(i => i >= origin.length);
+      const prevWs = state.wheels;
       state.wheels = bestWs;
+      // 沒被移動的親手放置輪子，下次修復也繼續當成固定
+      bestWs.forEach((w, i) => { const o = prevWs[i]; if (o && userPlaced.has(o) && Math.abs(w.x - o.x) < 1e-3 && Math.abs(w.y - o.y) < 1e-3) userPlaced.add(w); });
       selected = -1;
       renderTargetForm();
       renderList();
       view.fitted = false;
-      update();
+      hist.merge = pass > 1;
+      try { update(); } finally { hist.merge = false; }
       const solved = !needsFix();
-      const parts = [];
-      moved.forEach(m => parts.push(fmt(t('mbFixMoved'), { n: m.n, d: fmtLen(m.d), x: fmtLen(m.x), y: fmtLen(m.y) })));
-      addedIdx.forEach(i => parts.push(fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(bestWs[i].x), y: fmtLen(bestWs[i].y) })));
-      const head = solved ? t('mbFixDone') : t('mbFixPartial');
-      if (solved && T().mode === 'teeth') tensionNote = (tensionNote ? tensionNote + ' ' : '') + fmt(t('mbFixTensioned'), { n: T().teeth, l: fmtLen(sol.totalLen) });
-      const why = targets.items.length ? fmt(t('mbFixWhy'), { list: targets.items.join('；') }) + ' ' : '';
-      showFixResult(solved, why + head + (parts.length ? '：' + parts.join('；') : '') + '。' + (tensionNote ? tensionNote + ' ' : '') + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
+      // 還沒全部修好、但這一輪有進步：同一次按鍵裡從新的配置再修一輪（最多 3 輪），不用使用者再按一次
+      if (!solved && pass < 3 && (JSON.stringify(state.wheels) !== JSON.stringify(snap) || keep.some(Boolean))) {
+        again = { pass: pass + 1, origSnap, origTeeth, targets };
+        return;
+      }
+      reportFix(solved, origSnap, origTeeth, targets, tensionNote, unfix);
     } finally {
       fixing = false;
       document.querySelectorAll('[data-autofix]').forEach(b => { b.title = ''; });
       fixMoveW = 0.4;
       fixIgnoreLen = false;
       syncFixButtons();
+      // 注意：try 裡面 return 之後不會跑到 finally 後面，所以下一輪要在這裡接
+      if (again) setTimeout(() => autoFix(again), 0);
     }
+  }
+  // 修復結果說明：跟按下去之前的配置比（跨好幾輪也只列最後的位置）
+  function reportFix(solved, origSnap, origTeeth, targets, tensionNote, unfix) {
+    const ws = state.wheels;
+    if (T().mode === 'teeth' && Math.round(T().teeth) !== origTeeth) {
+      tensionNote = fmt(t('mbFixTeethChanged'), { from: origTeeth, n: Math.round(T().teeth) }) + (tensionNote ? ' ' + tensionNote : '');
+    }
+    const parts = [];
+    ws.forEach((w, i) => {
+      if (i >= origSnap.length) return;
+      const d = Math.hypot(w.x - origSnap[i].x, w.y - origSnap[i].y);
+      if (d >= 0.01) parts.push(fmt(t('mbFixMoved'), { n: i + 1, d: fmtLen(d), x: fmtLen(w.x), y: fmtLen(w.y) }));
+    });
+    ws.forEach((w, i) => { if (i >= origSnap.length) parts.push(fmt(t('mbFixAdded'), { n: i + 1, x: fmtLen(w.x), y: fmtLen(w.y) })); });
+    const head = solved ? t('mbFixDone') : t('mbFixPartial');
+    if (solved && T().mode === 'teeth') tensionNote = (tensionNote ? tensionNote + ' ' : '') + fmt(t('mbFixTensioned'), { n: T().teeth, l: fmtLen(sol.totalLen) });
+    const why = targets.items.length ? fmt(t('mbFixWhy'), { list: targets.items.join('；') }) + ' ' : '';
+    showFixResult(solved, why + head + (parts.length ? '：' + parts.join('；') : '') + '。' + (tensionNote ? tensionNote + ' ' : '') + t('mbFixUndo') + (unfix.length ? ' ' + t('mbFixUnfixable') : ''));
   }
   // 要修的項目：錯誤（danger）優先；只有提醒時是「改善提醒」，點開列出每項和建議做法
   function fixTargets() {
@@ -2304,6 +2340,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   });
   const endDrag = () => {
     if (drag && !drag.pan && drag.moved) {
+      if (state.wheels[drag.i]) userPlaced.add(state.wheels[drag.i]);
       update(); renderList();
       if (drag.teethChanged) toast(fmt(t('mbTeethDragged'), { n: T().teeth }));
     }
