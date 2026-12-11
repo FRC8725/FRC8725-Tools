@@ -121,6 +121,17 @@ function readColor(el, name) {
   return getComputedStyle(el).color;
 }
 
+// 鏈條模式沒有專屬 _chain 文字時，把通用文字裡的「皮帶／帶輪」換成「鏈條／鏈輪」
+function chainWords(str) {
+  if (typeof str !== 'string') return str;
+  return str
+    .replace(/皮帶輪/g, '鏈輪').replace(/皮帶/g, '鏈條')
+    .replace(/\bPulleys\b/g, 'Sprockets').replace(/\bpulleys\b/g, 'sprockets')
+    .replace(/\bPulley\b/g, 'Sprocket').replace(/\bpulley\b/g, 'sprocket')
+    .replace(/\bBelts\b/g, 'Chains').replace(/\bbelts\b/g, 'chains')
+    .replace(/\bBelt\b/g, 'Chain').replace(/\bbelt\b/g, 'chain');
+}
+
 export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   // 鏈條模式時，同一個 key 有 _chain 版本就用它（例如「皮帶齒數」→「鏈節數」）
   let stateReady = false;
@@ -128,6 +139,7 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
     if (stateReady && (state.beltType === 'chain25' || state.beltType === 'chain35')) {
       const v = tBase(key + '_chain');
       if (v !== key + '_chain') return v;
+      return chainWords(tBase(key));
     }
     return tBase(key);
   };
@@ -2357,23 +2369,25 @@ export function createMultiBelt({ t: tBase, toast, pasteCode, onKindChange }) {
   function reportText() {
     if (!sol || !sol.valid) return '';
     const lines = [];
-    lines.push('=== Team 8725 | Multi-Pulley HTD-5M Belt Report ===');
-    lines.push(`Belt: ${{ double: 'Double-sided (DD5M)', chain25: '#25 roller chain', chain35: '#35 roller chain' }[state.beltType] || 'Single-sided (HTD-5M)'}`);
+    const chain = /^chain/.test(state.beltType);
+    const L = chain ? ' links' : 'T';
+    lines.push(chain ? '=== Team 8725 | Multi-Sprocket Roller Chain Report ===' : '=== Team 8725 | Multi-Pulley HTD-5M Belt Report ===');
+    lines.push(`${chain ? 'Chain' : 'Belt'}: ${{ double: 'Double-sided (DD5M)', chain25: '#25 roller chain', chain35: '#35 roller chain' }[state.beltType] || 'Single-sided (HTD-5M)'}`);
     state.wheels.forEach((w, i) => {
       const r = sol.wheels[i];
-      if (r.excluded) { lines.push(`#${i + 1} not touching belt (inside loop)`); return; }
-      const size = w.kind === 'pulley' ? `${w.teeth}T pulley` : `OD ${w.od}mm idler`;
+      if (r.excluded) { lines.push(`#${i + 1} not touching ${chain ? 'chain' : 'belt'} (inside loop)`); return; }
+      const size = w.kind === 'pulley' ? `${w.teeth}T ${chain ? 'sprocket' : 'pulley'}` : `OD ${w.od}mm idler`;
       const mesh = r.mesh !== null && r.contact === 'teeth' ? ` | mesh ${r.mesh}T` : '';
       lines.push(`#${i + 1} ${size} @ (${w.x}, ${w.y}) ${w.side} | pitch R ${r.r.toFixed(2)}mm | wrap ${r.wrapDeg.toFixed(1)}°${mesh}`);
     });
-    lines.push(`Belt order: ${sol.order.map(i => i + 1).join(' -> ')}`);
-    lines.push(`Pitch length: ${sol.totalLen.toFixed(2)} mm (${sol.teethExact.toFixed(2)} T)`);
-    if (T().mode === 'teeth' && T().teeth > 0) lines.push(`Target belt: ${T().teeth}T (${targetLen()} mm)${K().idx >= 0 ? ` | tensioner: wheel ${K().idx + 1} (${K().axis})` : ''}`);
+    lines.push(`${chain ? 'Chain' : 'Belt'} order: ${sol.order.map(i => i + 1).join(' -> ')}`);
+    lines.push(`Pitch length: ${sol.totalLen.toFixed(2)} mm (${sol.teethExact.toFixed(2)}${L})`);
+    if (T().mode === 'teeth' && T().teeth > 0) lines.push(`Target ${chain ? 'chain' : 'belt'}: ${T().teeth}${L} (${targetLen()} mm)${K().idx >= 0 ? ` | tensioner: wheel ${K().idx + 1} (${K().axis})` : ''}`);
     if (state.wheels[T().a] && state.wheels[T().b] && T().a !== T().b) {
       const A = state.wheels[T().a], B = state.wheels[T().b];
       lines.push(`Center distance wheel ${T().a + 1}-${T().b + 1}: ${Math.hypot(B.x - A.x, B.y - A.y).toFixed(2)} mm`);
     }
-    lines.push(`Suggested belts: ${sol.teethUp}T (${sol.teethUp * SPEC().pitch} mm) / ${sol.teethDown}T (${sol.teethDown * SPEC().pitch} mm)`);
+    lines.push(`Suggested ${chain ? 'chains' : 'belts'}: ${sol.teethUp}${L} (${sol.teethUp * SPEC().pitch} mm) / ${sol.teethDown}${L} (${sol.teethDown * SPEC().pitch} mm)`);
     sol.warnings.forEach(w => lines.push(`! ${warningText(w).text}`));
     return lines.join('\n') + '\n';
   }
