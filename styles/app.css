@@ -23,7 +23,7 @@
   padding-top: calc(10px + var(--space-3));
   border-top: 1px solid var(--color-border-soft);
 }
-.nav-link-stack { min-width: 0; display: grid; gap: 2px; }
+span.nav-link-stack { min-width: 0; display: grid; gap: 2px; }
 .nav-link-stack small { font-size: 11px; font-weight: 600; color: var(--color-text-muted); }
 
 /* 頁首：標題 + 一句說明 + 操作 */
@@ -415,10 +415,7 @@
    4b. 橘色強調（主色 --color-primary 用得更多，但不新增色碼）
    ------------------------------------------------------------- */
 .tool-head { box-shadow: inset 0 -2px 0 var(--color-primary); }
-.rail .nav-link.is-active {
-  background: var(--color-primary-surface);
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
+
 .stat-tile { border-top: 3px solid var(--color-primary); }
 .stat-tile--highlight { background: var(--color-primary-surface); }
 .form-pane .card-head { box-shadow: inset 3px 0 0 var(--color-primary); }
@@ -543,7 +540,7 @@
   .multi-view.is-pane-collapsed .form-pane { display: block; }
 }
 
-.nav-link[hidden] { display: none; }
+
 .mb-target-group { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--color-bg); border: 1px solid var(--color-border-soft); border-radius: var(--radius-sm); }
 .mb-target-group[hidden], .mb-tension-fields[hidden], #mbTensionRefField[hidden] { display: none; }
 .mb-stepper { display: flex; align-items: center; gap: var(--space-2); }
@@ -575,15 +572,6 @@
 
 .mb-lock.is-locked { color: var(--color-primary-text); }
 .mb-lock svg { fill: none; stroke: currentColor; stroke-width: 2; }
-
-/* 桌面滑鼠：側欄滑過才浮出（不推擠內容；收起時只裁切寬度，不改版面，避免點擊時位置跳動） */
-.shell.is-hover-rail { --rail-width: var(--rail-collapsed); }
-.shell.is-hover-rail .sidebar-toggle { display: none; }
-.shell.is-hover-rail .rail { z-index: 40; width: var(--rail-collapsed); overflow: hidden; transition: width var(--duration-layout) ease, box-shadow var(--duration-layout) ease; }
-.shell.is-hover-rail.is-peek .rail { width: var(--rail-expanded); box-shadow: var(--shadow-floating); }
-.shell.is-hover-rail .nav-link, .shell.is-hover-rail .brand { width: calc(var(--rail-expanded) - 32px); flex: 0 0 auto; }
-.shell.is-hover-rail :is(.brand-copy, .nav-section, .nav-link > span, .nav-count) { white-space: nowrap; transition: opacity var(--duration-layout) ease; }
-.shell.is-hover-rail:not(.is-peek) :is(.brand-copy, .nav-section, .nav-link > span, .nav-count) { opacity: 0; }
 
 /* -------------------------------------------------------------
    5. 響應式（只用 1100 / 900 / 768 / 480）
@@ -624,7 +612,6 @@
   /* 觸控目標至少 44×44 px */
   .tool-main .button, .tool-main .icon-button, .verify-popup .button { min-height: 44px; }
   .tool-main .icon-button { min-width: 44px; }
-  .rail .nav-toggle { width: 44px; height: 44px; }
   .lang-field select, .lang-field .select-wrap { min-height: 44px; }
   .checkbox { min-height: 44px; align-items: center; }
   /* 對話框按鈕、輸入框、下拉選單、滑桿也要至少 44px 好點 */
@@ -746,6 +733,57 @@
 }
 .input-wrap.is-invalid { border-color: var(--color-danger); }
 
+/* DXF nesting: product-specific layout, shared controls and semantic tokens. */
+.nest-view { min-width: 0; }
+.nest-stack { display: grid; gap: var(--space-3); min-width: 0; }
+.nest-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--space-4); min-width: 0; }
+.nest-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.nest-drop { padding: var(--space-6); min-height: 96px; width: 100%; cursor: pointer; border: 2px dashed var(--color-border); border-radius: var(--radius-sm); background: var(--color-neutral-surface); color: var(--color-text); }
+.nest-drop:hover { background: var(--color-hover-overlay); border-color: var(--color-info); }
+.nest-drop:active { background: var(--color-active-overlay); }
+.nest-files { display: grid; gap: var(--space-2); }
+.nest-file { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; min-width: 0; padding: var(--space-3); border: 1px solid var(--color-border-soft); border-radius: var(--radius-sm); }
+.nest-file-info { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.nest-thumb { width: 72px; height: 64px; flex: 0 0 72px; background: var(--color-surface-2); border-radius: var(--radius-xs); padding: var(--space-1); }
+.nest-thumb svg { display: block; width: 100%; height: 100%; }
+.nest-thumb path { fill: var(--color-info-surface-strong); stroke: var(--color-text); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nest-quantity { width: 80px; display: grid; gap: var(--space-1); }
+.nest-quantity input { width: 100%; min-height: 44px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-xs); padding: var(--space-2); }
+.nest-note { color: var(--color-text); font-size: 13px; overflow-wrap: anywhere; }
+.nest-advanced { border-top: 1px solid var(--color-border-soft); padding-top: var(--space-3); }
+.nest-advanced summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+.nest-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.nest-check input { width: 20px; height: 20px; accent-color: var(--color-primary); }
+.nest-sheet { display: grid; gap: var(--space-3); min-width: 0; }
+.nest-sheet h3 { font-size: 16px; overflow-wrap: anywhere; }
+.nest-preview { display: block; width: 100%; height: 420px; max-height: 65vh; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-2); touch-action: none; cursor: grab; }
+.nest-preview:active { cursor: grabbing; }
+.nest-sheet-outline { fill: var(--color-bg); stroke: var(--color-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.nest-margin { fill: none; stroke: var(--color-text-muted); stroke-dasharray: 5 4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nest-piece { cursor: pointer; }
+.nest-piece path { stroke: var(--color-text); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* 零件顏色：用語意色調淡，6 種輪流，橘色保留給選取／強調 */
+.nest-tone-0 path { fill: color-mix(in srgb, var(--color-info) 30%, transparent); }
+.nest-tone-1 path { fill: color-mix(in srgb, var(--color-success) 26%, transparent); }
+.nest-tone-2 path { fill: color-mix(in srgb, var(--color-warning) 30%, transparent); }
+.nest-tone-3 path { fill: color-mix(in srgb, var(--color-danger) 26%, transparent); }
+.nest-tone-4 path { fill: color-mix(in srgb, var(--color-text-muted) 40%, transparent); }
+.nest-tone-5 path { fill: color-mix(in srgb, var(--color-text) 18%, transparent); }
+.nest-swatch-0 { background: color-mix(in srgb, var(--color-info) 60%, transparent); }
+.nest-swatch-1 { background: color-mix(in srgb, var(--color-success) 52%, transparent); }
+.nest-swatch-2 { background: color-mix(in srgb, var(--color-warning) 60%, transparent); }
+.nest-swatch-3 { background: color-mix(in srgb, var(--color-danger) 52%, transparent); }
+.nest-swatch-4 { background: color-mix(in srgb, var(--color-text-muted) 80%, transparent); }
+.nest-swatch-5 { background: color-mix(in srgb, var(--color-text) 36%, transparent); }
+.nest-piece:hover path, .nest-piece:focus path { stroke: var(--color-primary); stroke-width: 2.5; }
+.nest-engrave { fill: none; stroke: var(--color-text-muted); stroke-width: .6; vector-effect: non-scaling-stroke; pointer-events: none; }
+.nest-stats { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .nest-file-info { flex-basis: calc(100% - 90px); }
+  .nest-preview { height: 300px; }
+  .nest-actions .button { min-height: 44px; }
+}
+
 /* 齒輪比頁：連接順序列表 */
 .gear-chain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .gear-chain-item {
@@ -770,3 +808,74 @@
 @media (max-width: 768px) {
   .gear-chain-item .mb-wheel-tools .icon-button { width: 44px; height: 44px; }
 }
+
+/* The nesting workbench shares the belt page's frame and responsive order. */
+.nest-view { overflow: hidden; }
+.nest-view .workbench { min-width: 0; }
+.nest-view .nest-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.nest-file { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2); }
+.nest-thumb { width: 44px; height: 44px; }
+.nest-file-info { min-width: 0; }
+.nest-file-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nest-file-info p { margin: 0; font-size: 12px; }
+.nest-file-info .nest-note:empty { display: none; }
+.nest-file-controls { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.nest-quantity { display: flex; width: auto; gap: 0; align-items: center; }
+.nest-quantity input { width: 52px; padding: var(--space-1); text-align: center; color: var(--color-text); }
+.nest-file-controls .button { padding: var(--space-2); min-width: 44px; min-height: 44px; }
+.nest-advanced { border: 0; padding: 0; }
+.nest-canvas-pane { display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; }
+.nest-editor { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); padding: var(--space-3); min-width: 0; border-bottom: 1px solid var(--color-border); }
+.nest-modes { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: 1 1 100%; min-width: 0; }
+.nest-editor .button { min-height: 44px; white-space: normal; }
+.nest-modes [aria-pressed="true"] { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-primary); box-shadow: inset 0 -3px var(--color-primary); }
+.nest-selected-name { flex: 1 1 100%; overflow-wrap: anywhere; min-width: 0; }
+.nest-edit-field { display: grid; gap: var(--space-1); flex: 1 1 90px; min-width: 0; }
+.nest-edit-field input { width: 100%; min-width: 0; min-height: 44px; padding: var(--space-2); color: var(--color-text); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-xs); }
+.nest-conflicts { flex: 1 1 100%; color: var(--color-danger); overflow-wrap: anywhere; }
+.nest-conflicts:empty { display: none; }
+.nest-piece.is-selected path { stroke: var(--color-primary); stroke-width: 3; }
+.nest-piece.is-conflict path { stroke: var(--color-danger); stroke-width: 3; stroke-dasharray: 6 3; }
+.nest-piece.is-selected.is-conflict path { filter: drop-shadow(0 0 2px var(--color-primary)); }
+.nest-canvas-pane .canvas-hud-row, .nest-canvas-pane .canvas-hud-bottom { position: relative; inset: auto; margin: var(--space-3); min-width: 0; }
+.nest-canvas-pane .canvas-hud-row { overflow: visible; flex-wrap: wrap; white-space: normal; }
+.nest-canvas-pane .canvas-hud-top { flex-wrap: wrap; min-width: 0; }
+.nest-canvas-pane .hud-hint { flex: 1 1 140px; }
+.nest-canvas-pane .nest-preview { height: 100%; max-height: none; min-height: 0; border: 0; border-radius: 0; }
+.nest-preview.is-stale { opacity: .45; }
+.nest-empty { display: grid; place-items: center; padding: var(--space-6); color: var(--color-text-muted); text-align: center; }
+.nest-download { position: relative; margin-left: auto; }
+.nest-download-menu { position: absolute; right: 0; top: 100%; display: grid; gap: var(--space-1); padding: var(--space-2); background: var(--color-surface-1); border: 1px solid var(--color-border); border-radius: var(--radius-sm); width: max-content; max-width: 260px; z-index: 20; box-shadow: var(--shadow-floating); }
+.nest-canvas-pane .canvas-hud-bottom { max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+.nest-canvas-pane .swatch { border: 1px solid var(--color-text); }
+@media (max-width: 768px) {
+  .nest-view { overflow: visible; }
+  .nest-canvas-pane { min-height: 0; }
+  .nest-canvas-pane .nest-preview { height: clamp(260px,45dvh,420px); }
+}
+
+/* 拼版頁在 769–1100px：統計卡維持三欄，預覽至少保留可用高度 */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .nest-view .summary-strip--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nest-view .summary-strip--3 > .stat-tile--highlight { grid-column: auto; }
+}
+@media (min-width: 769px) {
+  /* 工具列換行變高時，預覽仍保留至少 280px，整個預覽欄改成可捲動，不會被圖例蓋住 */
+  .nest-canvas-pane { grid-template-rows: auto auto minmax(280px, 1fr) auto; overflow-y: auto; }
+  .nest-canvas-pane .nest-preview { min-height: 280px; }
+}
+@media (min-width: 769px) and (max-width: 1100px) {
+  .nest-canvas-pane .hud-hint, .nest-select-help { display: none; }
+}
+/* 桌機：選取工具列盡量排成一到兩行，讓預覽多一點空間 */
+@media (min-width: 769px) and (pointer: fine) {
+  .nest-editor { align-items: center; padding: var(--space-2) var(--space-3); }
+  .nest-modes { flex: 0 0 auto; }
+  .nest-editor .button, .nest-edit-field input { min-height: 36px; }
+  .nest-selected-name { flex: 0 1 auto; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nest-edit-field { display: flex; align-items: center; gap: var(--space-1); flex: 0 1 140px; white-space: nowrap; }
+  .nest-select-help { flex: 1 1 240px; }
+}
+
+/* Legacy calculation routes stay unavailable in the navigation. */
+#btnMode1[hidden], #btnMode2[hidden] { display: none; }

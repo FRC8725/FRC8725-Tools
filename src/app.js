@@ -1,3 +1,6 @@
+import { mountRailInteraction } from './ui/rail.js';
+import { initTheme, mountThemeToggle } from './ui/theme.js';
+import { mountAppSwitcher } from './ui/app-switcher.js';
 import { sprocketOutline, htdPulleyOutline, tracePoly, placeByChord, placeByArc, drawChain, drawBelt, phaseFrom, twoWheelLoop, drawAxes } from './drive-draw.js';
 import { I18N } from './i18n.js';
 import { toast } from './ui/toast.js';
@@ -9,7 +12,10 @@ import { openDialog } from './ui/dialog.js';
 import { showCodeDialog } from './code-dialog.js';
 import { createHome } from './home.js';
 import { createParts } from './parts.js';
+import { createNest } from './nest.js';
 import { escapeHtml } from './ui/dom.js';
+
+initTheme();
 
 (function() {
   const PITCH = 5.0;                     // HTD-5M 齒距 5mm
@@ -43,6 +49,7 @@ import { escapeHtml } from './ui/dom.js';
       text: readColor(probe, '--color-text'),
       muted: readColor(probe, '--color-text-muted'),
       primary: readColor(probe, '--color-primary'),
+      primaryText: readColor(probe, '--color-primary-text'),
       info: readColor(probe, '--color-info'),
       success: readColor(probe, '--color-success'),
       warning: readColor(probe, '--color-warning'),
@@ -743,6 +750,7 @@ import { escapeHtml } from './ui/dom.js';
   // UI 同步與 DOM 渲染
   // =========================================================================
   function applyLanguageStaticText() {
+    appSwitcher.update();
     document.title = t('pageDocTitle');
     document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-Hant';
     const setText = (id, key) => { const el = document.getElementById(id); if (el) el.textContent = t(key); };
@@ -769,7 +777,7 @@ import { escapeHtml } from './ui/dom.js';
     document.getElementById('navMode4SubText').textContent = t('navMode4Sub');
     document.getElementById('btnCopyAllText').textContent = t('copyReport');
     document.getElementById('btnPasteCodeText').textContent = t('topPasteCode');
-    [['navHomeText', 'navHome'], ['navMode10Text', 'navMode10'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
+    [['navHomeText', 'navHome'], ['navMode10Text', 'navMode10'], ['navMode12Text', 'navMode12'], ['navChainText', 'navChain'], ['navMode6Text', 'navMode6'], ['navMode7Text', 'navMode7'], ['navMode8Text', 'navMode8'], ['navMode9Text', 'navMode9']]
       .forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.textContent = t(k); });
     document.querySelectorAll('[data-nav-beta]').forEach(el => { el.textContent = t('navBeta'); });
     // 側欄收起時只剩圖示：用 title 顯示名稱；只有圖示的按鈕也補上 title
@@ -930,7 +938,7 @@ import { escapeHtml } from './ui/dom.js';
 
     const specBadge = document.getElementById('topbarSpecBadge');
     if (specBadge) {
-      specBadge.style.display = state.mode === 0 || state.mode === 10 ? 'none' : '';
+      specBadge.style.display = state.mode === 0 || state.mode === 10 || state.mode === 12 ? 'none' : '';
       specBadge.textContent = isMode4 ? t('badgeExperimental')
         : (isMode5 && multiFamily === 'chain' ? 'ANSI #25 / #35' : (CALC_MODES[state.mode] ? 'FRC' : (state.mode === 3 ? ratioSpecText() : 'HTD-5M (Pitch 5mm)')));
       specBadge.className = isMode4 ? 'badge badge--warning' : 'tag';
@@ -953,8 +961,8 @@ import { escapeHtml } from './ui/dom.js';
       document.getElementById('topbarModeTitle').textContent = t('topbarChain');
     } else if (state.mode === 0) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode0');
-    } else if (state.mode === 10) {
-      document.getElementById('topbarModeTitle').textContent = t('topbarMode10');
+    } else if (state.mode === 10 || state.mode === 12) {
+      document.getElementById('topbarModeTitle').textContent = t('topbarMode' + state.mode);
     } else if (CALC_MODES[state.mode]) {
       document.getElementById('topbarModeTitle').textContent = t('topbarMode' + state.mode);
     } else if (isMode5) {
@@ -2948,7 +2956,7 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (label) {
-      ctx.fillStyle = isDraggableHighlight ? paint.primary : paint.text;
+      ctx.fillStyle = isDraggableHighlight ? paint.primaryText : paint.text;
       ctx.font = `600 12px ${paint.font}`;
       ctx.textAlign = 'center';
       ctx.fillText(label, c.x, w.role === 'in' ? c.y + rPx + 20 : c.y - rPx - 12);
@@ -3261,7 +3269,7 @@ import { escapeHtml } from './ui/dom.js';
       ctx.fillStyle = paint.surface1; ctx.fill(); ctx.strokeStyle = paint.muted; ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = sel ? paint.primary : paint.text;
+      ctx.fillStyle = sel ? paint.primaryText : paint.text;
       ctx.font = `600 11.5px ${paint.font}`;
       ctx.textAlign = 'center';
       ctx.fillText(
@@ -3438,9 +3446,10 @@ import { escapeHtml } from './ui/dom.js';
     if (m === 1 || m === 2) m = 5; // 舊的模式一、二已併入皮帶計算
     if (m === 11) { multiFamily = 'chain'; m = 5; } else if (m === 5) multiFamily = 'belt';
     state.mode = m;
-    document.getElementById('btnShareCode').hidden = m === 4 || m === 0 || m === 10;
-    document.getElementById('btnCopyAll').hidden = m === 0 || m === 10;
+    document.getElementById('btnShareCode').hidden = m === 4 || m === 0 || m === 10 || m === 12;
+    document.getElementById('btnCopyAll').hidden = m === 0 || m === 10 || m === 12;
     setNavActive('btnMode10', m === 10);
+    setNavActive('btnMode12', m === 12);
     setNavActive('btnModeHome', m === 0);
     setNavActive('btnModeChain', m === 5 && multiFamily === 'chain');
     [6, 7, 8, 9].forEach(k => setNavActive('btnMode' + k, m === k));
@@ -3454,8 +3463,9 @@ import { escapeHtml } from './ui/dom.js';
     const isCalc = !!CALC_MODES[m];
     const isHome = m === 0;
     const isParts = m === 10;
-    document.getElementById('mainWorkbench').hidden = isMulti || isCalc || isHome || isParts;
-    if (isMulti || isCalc || isHome || isParts) document.getElementById('beltSummaryStrip').style.display = 'none';
+    const isNest = m === 12;
+    document.getElementById('mainWorkbench').hidden = isMulti || isCalc || isHome || isParts || isNest;
+    if (isMulti || isCalc || isHome || isParts || isNest) document.getElementById('beltSummaryStrip').style.display = 'none';
 
     syncModeAndZeroIdlerUI();
 
@@ -3466,9 +3476,18 @@ import { escapeHtml } from './ui/dom.js';
     }
 
     if (updateHash) {
-      const h = ({ 10: '#/parts', 0: '#/home', 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
+      const h = ({ 12: '#/nest', 10: '#/parts', 0: '#/home', 3: '#/ratio', 4: '#/counter', 5: multiFamily === 'chain' ? '#/chain' : '#/belt', 6: '#/gearcd', 7: '#/mech', 8: '#/tip', 9: '#/spring' })[m];
       history.replaceState(null, '', h);
     }
+    if (isNest) {
+      multi.deactivate();
+      calcs.deactivate();
+      home.deactivate();
+      parts.deactivate();
+      nest.activate();
+      return;
+    }
+    nest.deactivate();
     if (isParts) {
       multi.deactivate();
       calcs.deactivate();
@@ -3515,6 +3534,7 @@ import { escapeHtml } from './ui/dom.js';
     calcs.refresh();
     home.refresh();
     parts.refresh();
+    nest.refresh();
     updateAll();
   });
 
@@ -3647,6 +3667,7 @@ import { escapeHtml } from './ui/dom.js';
     if (location.hash === '#/ratio' || location.hash.startsWith('#/ratio?')) return 3;
     if (location.hash === '#/counter') return 4;
     if (location.hash === '#/parts') return 10;
+    if (location.hash === '#/nest') return 12;
     if (location.hash === '#/chain') return 11;
     for (const [k, id] of Object.entries(CALC_MODES)) if (location.hash === '#/' + id) return +k;
     return 5;
@@ -3666,6 +3687,7 @@ import { escapeHtml } from './ui/dom.js';
   document.getElementById('btnMode3').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(3, true, true); focusMain(); });
   document.getElementById('btnMode4').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(4, true, true); focusMain(); });
   document.getElementById('btnMode10').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(10, true, false); focusMain(); });
+  document.getElementById('btnMode12').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(12, true, false); focusMain(); });
   document.getElementById('btnModeHome').addEventListener('click', e => { e.preventDefault(); setNavOpen(false); setMode(0, true, false); focusMain(); });
   document.getElementById('homeView').addEventListener('click', e => {
     const a = e.target.closest('[data-home-go]');
@@ -4882,90 +4904,71 @@ import { escapeHtml } from './ui/dom.js';
   // 外殼：手機漢堡選單、側邊欄收合、配色主題
   // =========================================================================
   const railEl = document.getElementById('rail');
-  const shellEl = document.getElementById('app-shell');
-  const navToggle = document.querySelector('[data-nav-toggle]');
-  const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
-  const THEME_KEY = 'frc8725.tools.theme';
-  const SIDEBAR_KEY = 'frc8725.tools.sidebarCollapsed';
-
+  const qs = selector => document.querySelector(selector);
+  const navToggle = qs('[data-nav-toggle]');
   function setNavOpen(open) {
     railEl.classList.toggle('is-open', open);
     navToggle.setAttribute('aria-expanded', String(open));
     navToggle.setAttribute('aria-label', open ? t('navClose') : t('navOpen'));
   }
   function syncShellLabels() {
-    const open = railEl.classList.contains('is-open');
-    navToggle.setAttribute('aria-label', open ? t('navClose') : t('navOpen'));
-    const collapsed = shellEl.classList.contains('is-collapsed');
-    sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
-    sidebarToggle.setAttribute('aria-label', collapsed ? t('sidebarExpand') : t('sidebarCollapse'));
+    setNavOpen(railEl.classList.contains('is-open'));
+    railEl.querySelectorAll('.nav-link').forEach(link => { link.title = link.textContent.trim(); });
   }
-  navToggle.addEventListener('click', () => setNavOpen(!railEl.classList.contains('is-open')));
-  sidebarToggle.addEventListener('click', () => {
-    shellEl.classList.toggle('is-collapsed');
-    try { localStorage.setItem(SIDEBAR_KEY, shellEl.classList.contains('is-collapsed') ? '1' : '0'); } catch (_) {}
-    syncShellLabels();
-  });
-  try { if (localStorage.getItem(SIDEBAR_KEY) === '1') shellEl.classList.add('is-collapsed'); } catch (_) {}
+  const PIN_KEY = 'frc8725.railPinned';
+  const sidebarMedia = window.matchMedia('(max-width: 768px), (hover: none), (pointer: coarse)');
 
-  // 有滑鼠的桌面：側欄平常收成圖示列，滑鼠移過去（或鍵盤聚焦）時浮出展開，不推擠右側內容。
-  // 觸控裝置維持原本的點擊收合按鈕。
-  const hoverRailMQ = window.matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
-  let railLeaveTimer = 0;
-  let railSavedCollapsed = shellEl.classList.contains('is-collapsed');
-  function railPeek(open) {
-    if (!shellEl.classList.contains('is-hover-rail')) return;
-    clearTimeout(railLeaveTimer);
-    if (open) {
-      shellEl.classList.add('is-peek');
-    } else {
-      railLeaveTimer = setTimeout(() => {
-        if (railEl.matches(':hover') || railEl.contains(document.activeElement)) return;
-        shellEl.classList.remove('is-peek');
-      }, 180);
-    }
-  }
-  function applyHoverRail() {
-    if (hoverRailMQ.matches) {
-      if (!shellEl.classList.contains('is-hover-rail')) railSavedCollapsed = shellEl.classList.contains('is-collapsed');
-      shellEl.classList.add('is-hover-rail');
-      shellEl.classList.remove('is-peek', 'is-collapsed');
-    } else if (shellEl.classList.contains('is-hover-rail')) {
-      shellEl.classList.remove('is-hover-rail', 'is-peek');
-      shellEl.classList.toggle('is-collapsed', railSavedCollapsed);
-    }
-    syncShellLabels();
-  }
-  railEl.addEventListener('mouseenter', () => railPeek(true));
-  railEl.addEventListener('mouseleave', () => railPeek(false));
-  railEl.addEventListener('focusin', () => railPeek(true));
-  railEl.addEventListener('focusout', () => railPeek(false));
-  railEl.addEventListener('click', e => { if (e.target.closest('.nav-link')) { e.target.closest('.nav-link').blur(); railPeek(false); } });
-  hoverRailMQ.addEventListener('change', applyHoverRail);
-  applyHoverRail();
+  function initSidebar() {
+    const pin = qs('[data-rail-pin]');
+    let pinned = false;
+    try { pinned = localStorage.getItem(PIN_KEY) === '1'; } catch {}
+    const sync = () => {
+      railEl.classList.toggle('is-pinned', !sidebarMedia.matches && pinned);
+      pin.setAttribute('aria-pressed', String(pinned));
+      pin.title = pinned ? '取消固定側欄' : '固定展開側欄';
+      pin.setAttribute('aria-label', pin.title);
+      pin.querySelector('span').textContent = pin.title;
+    };
+    pin.addEventListener('click', (event) => {
+      pinned = !pinned;
+      // 用滑鼠取消固定時，游標和焦點都還在側欄上；先收起，等游標離開側欄後才恢復滑過展開。
+      if (!pinned && event.detail > 0) {
+        // 收起後游標可能已在側欄外，焦點也要移開，否則 :focus-within 會再把側欄撐開。
+        pin.blur();
+        railEl.classList.add('is-releasing');
+        railEl.addEventListener('pointerleave', () => railEl.classList.remove('is-releasing'), { once: true });
+      }
+      try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch {}
+      sync();
+    });
+    sidebarMedia.addEventListener('change', () => {
+      setNavOpen(false);
+      sync();
+    });
+    sync();
 
-  function currentTheme() {
-    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    const navToggle = qs('[data-nav-toggle]');
+
+    navToggle?.addEventListener('click', () => setNavOpen(!railEl.classList.contains('is-open')));
+    mountRailInteraction(railEl, setNavOpen);
+
   }
+  initSidebar();
+  let themeToggle;
   function syncThemeButton() {
-    const btn = document.getElementById('btnTheme');
-    const light = currentTheme() === 'light';
-    document.getElementById('btnThemeText').textContent = light ? t('themeToDark') : t('themeToLight');
-    btn.setAttribute('aria-pressed', String(light));
-    btn.setAttribute('title', t('themeAria'));
+    themeToggle?.destroy();
+    themeToggle = mountThemeToggle(qs('#theme-toggle'), state.lang === 'en' ? {
+      light: 'Light theme (switch to dark)', dark: 'Dark theme (switch to light)',
+    } : {});
   }
-  function applyTheme(theme) {
-    if (theme === 'light') document.documentElement.dataset.theme = 'light';
-    else delete document.documentElement.dataset.theme;
-    try { localStorage.setItem(THEME_KEY, theme); } catch (_) {}
-    refreshPaint();
-    syncThemeButton();
-    multi.refresh();
-    calcs.refresh();
-    draw();
-  }
-  document.getElementById('btnTheme').addEventListener('click', () => {
-    applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
+  const appSwitcher = mountAppSwitcher({
+    apps: async () => {
+      const response = await fetch(new URL('../data/apps.json', import.meta.url));
+      if (!response.ok) throw new Error('App registry unavailable');
+      return response.json();
+    },
+    current: 'MistTools', container: document.getElementById('app-switcher-nav'),
+    labels: () => ({ ...I18N[state.lang].appSwitcher, locale: state.lang }),
   });
 
   // 初始化啟動
@@ -4985,6 +4988,13 @@ import { escapeHtml } from './ui/dom.js';
   });
   const home = createHome({ t });
   const parts = createParts({ t, toast: msg => showToast(msg) });
+  const nest = createNest({ t, toast: msg => showToast(msg) });
+  new MutationObserver(() => {
+    refreshPaint();
+    multi.refresh();
+    calcs.refresh();
+    draw();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   refreshPaint();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
   arrangeGearNodesInOrder();

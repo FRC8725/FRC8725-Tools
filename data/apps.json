@@ -1,0 +1,91 @@
+[
+  {
+    "id": "MistTools",
+    "name": "MistTools",
+    "url": "https://frc8725.github.io/FRC8725-Tools/",
+    "access": "PUBLIC",
+    "description": {
+      "zh": "皮帶、鏈條、齒輪比計算與零件清單",
+      "en": "Belt, chain and gear-ratio calculators and parts lists"
+    },
+    "image": "../assets/apps/misttools.webp"
+  },
+  {
+    "id": "MistScout",
+    "name": "MistScout",
+    "url": "https://frc8725-analysis.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "賽場即時偵察與策略分析",
+      "en": "Live match scouting and strategy analysis"
+    },
+    "image": "../assets/apps/mistscout.webp"
+  },
+  {
+    "id": "MistStorage",
+    "name": "MistStorage",
+    "url": "https://frc8725-workshop.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "隊伍工具、財產與借用管理",
+      "en": "Team tools, assets and check-out management"
+    },
+    "image": "../assets/apps/miststorage.webp"
+  },
+  {
+    "id": "MistAttend",
+    "name": "MistAttend",
+    "url": "https://frc8725-attendance.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "隊員出席、簽到與活動紀錄",
+      "en": "Team attendance, check-in and activity records"
+    },
+    "passwordRequired": true,
+    "image": "../assets/apps/mistattend.webp"
+  },
+  {
+    "id": "MistDocs",
+    "name": "MistDocs",
+    "url": "https://frc8725-documents.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "內部文件、工程筆記與知識整理",
+      "en": "Internal documents, engineering notes and knowledge"
+    },
+    "image": "../assets/apps/mistdocs.webp"
+  },
+  {
+    "id": "MistParts",
+    "name": "MistParts",
+    "url": "https://frc8725-mistparts.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "零件檔案與加工進度管理",
+      "en": "Parts files and fabrication progress"
+    },
+    "image": "../assets/apps/mistparts.webp"
+  },
+  {
+    "id": "MistTasks",
+    "name": "MistTasks",
+    "url": "https://frc8725-tasks.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "團隊任務與待辦事項管理",
+      "en": "Team tasks and to-dos"
+    },
+    "image": "../assets/apps/misttasks.webp"
+  },
+  {
+    "id": "MistBudget",
+    "name": "MistBudget",
+    "url": "https://frc8725-budget.nsshfrc.workers.dev/",
+    "access": "PRIVATE",
+    "description": {
+      "zh": "預算與採購管理",
+      "en": "Budget and purchasing"
+    },
+    "image": "../assets/apps/mistbudget.webp"
+  }
+]

@@ -13,7 +13,8 @@ const TOOLS = [
 ];
 // 計算工具以外的整理工具，跟左側選單一樣分開放
 const EXTRA_TOOLS = [
-  { id: 'parts', href: '#/parts', status: 'stable' }
+  { id: 'parts', href: '#/parts', status: 'stable' },
+  { id: 'nest', href: '#/nest', status: 'beta' }
 ];
 const STATUS_CLASS = { stable: 'badge badge--success', beta: 'badge badge--warning', exp: 'badge badge--neutral' };
 

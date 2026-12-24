@@ -14,6 +14,7 @@
    ------------------------------------------------------------- */
 :root {
   /* 狀態底色：badge、卡片標記、提示區塊 */
+  --color-primary-text: #ec7a62;
   --color-primary-surface: rgb(198 84 61 / 14%);
   --color-primary-border: rgb(198 84 61 / 36%);
   --color-success-surface: rgb(125 255 149 / 12%);
@@ -35,6 +36,11 @@
   --rail-expanded: 260px;
   --rail-collapsed: 76px;
   --content-max: 1400px;
+
+  /* App switcher: scoped layout dimension and readable thumbnail overlay. */
+  --app-switcher-width: 840px;
+  --app-tile-mobile-image-width: 112px;
+  --color-app-description: color-mix(in srgb, var(--color-text) 68%, var(--color-surface-1));
 
   /* 控制項尺寸 */
   --control-height: 38px;
@@ -180,40 +186,44 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
    4. 應用外殼與導覽
    ------------------------------------------------------------- */
 .shell {
-  --rail-width: var(--rail-expanded);
+  --rail-width: var(--rail-collapsed);
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  transition: grid-template-columns var(--duration-layout) ease;
+
 }
-.shell.is-collapsed { --rail-width: var(--rail-collapsed); }
 .rail {
+  /* Keep shell typography stable when an App loads a CSS reset after this file. */
+  line-height: 1.6;
   position: sticky;
   top: 0;
-  height: 100vh;
-  padding: 22px 16px;
+  z-index: var(--z-nav);
+  width: var(--rail-collapsed);
+  height: 100dvh;
+  padding: 22px 10px;
   background: var(--color-surface-1);
   border-right: 1px solid var(--color-border-soft);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  overflow: visible;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition: width var(--duration-layout) ease, box-shadow var(--duration-layout) ease;
 }
-.sidebar-toggle {
-  position: absolute;
-  z-index: 2;
-  top: 26px; right: -13px;
-  width: 26px; height: 26px;
-  display: grid; place-items: center;
-  padding: 0;
-  color: var(--color-text-muted);
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border-soft);
-  border-radius: 50%;
-  cursor: pointer;
+.rail-pin { flex: 0 0 auto; margin-bottom: var(--space-2); }
+.rail-pin[aria-pressed="true"] { color: var(--color-primary-text); }
+.rail-actions { display: grid; gap: var(--space-1); }
+.rail-user > svg { width: 18px; height: 18px; flex: 0 0 18px; }
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .rail:is(:focus-within:not(.is-releasing), .is-pinned) { width: var(--rail-expanded); box-shadow: var(--shadow-floating); }
 }
-.sidebar-toggle:hover { color: var(--color-text); background: var(--color-primary); border-color: var(--color-primary); }
-.sidebar-toggle svg { width: 14px; height: 14px; stroke-width: 2.4; transition: transform var(--duration-layout) ease; }
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .rail:hover:not(.is-releasing) { width: var(--rail-expanded); box-shadow: var(--shadow-floating); }
+}
+/* 固定展開時主畫面讓出側欄寬度；只滑過展開時仍浮在內容上。 */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .shell:has(> .rail.is-pinned) { --rail-width: var(--rail-expanded); }
+}
 .brand {
   min-width: 0;
   display: flex; align-items: center; gap: var(--space-3);
@@ -266,9 +276,14 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
   text-decoration: none;
   transition: color var(--duration-fast) ease;
 }
+button.nav-link {
+  min-width: 0;
+  width: 100%; border: 0; background: var(--color-transparent);
+  text-align: left; cursor: pointer;
+}
 .nav-link svg { width: 18px; height: 18px; flex: 0 0 18px; }
 .nav-link:hover { color: var(--color-text); background: transparent; }
-.nav-link:active, .nav-link.is-active { color: var(--color-primary); background: transparent; }
+.nav-link:active, .nav-link.is-active { color: var(--color-primary-text); background: transparent; }
 .nav-count {
   margin-left: auto;
   padding: 1px 7px;
@@ -281,6 +296,8 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
 .rail-user {
   display: flex; align-items: center; gap: var(--space-3);
   min-width: 0;
+  width: 100%;
+  text-align: left;
   padding: 8px;
   color: var(--color-text);
   background: var(--color-surface-2);
@@ -291,16 +308,25 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1
 .rail-user-copy { min-width: 0; display: grid; }
 .rail-user-copy strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-user-copy small { color: var(--color-text-muted); font-size: 11px; }
-.shell.is-collapsed .rail { padding-inline: 10px; }
-.shell.is-collapsed .brand { justify-content: center; gap: 0; padding: 0; }
-.shell.is-collapsed .brand-copy,
-.shell.is-collapsed .nav-link span,
-.shell.is-collapsed .nav-count,
-.shell.is-collapsed .nav-section,
-.shell.is-collapsed .rail-user-copy { display: none; }
-.shell.is-collapsed .nav-link,
-.shell.is-collapsed .rail-user { justify-content: center; padding-inline: 10px; }
-.shell.is-collapsed .sidebar-toggle svg { transform: rotate(180deg); }
+/* Labels remain in the accessibility tree while visually collapsed. */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .rail .brand { gap: var(--space-3); padding: 0 6px; overflow: hidden; }
+  .rail .brand-copy, .rail .nav-link span, .rail .nav-section, .rail .rail-user-copy {
+    opacity: 0; max-width: 0; overflow: hidden; white-space: nowrap;
+    transition: opacity var(--duration-layout) ease;
+  }
+  .rail .nav-section { height: 0; margin-block: var(--space-1); }
+  .rail .nav-link, .rail .rail-user { white-space: nowrap; }
+  .rail .nav-count { display: none; }
+  .rail:is(:focus-within:not(.is-releasing), .is-pinned) :is(.brand-copy, .nav-link span, .nav-section, .rail-user-copy) { opacity: 1; max-width: none; }
+  .rail:is(:focus-within:not(.is-releasing), .is-pinned) .nav-section { height: auto; margin-block: var(--space-4) var(--space-1); }
+  .rail:is(:focus-within:not(.is-releasing), .is-pinned) .nav-count { display: inline-block; }
+}
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .rail:hover:not(.is-releasing) :is(.brand-copy, .nav-link span, .nav-section, .rail-user-copy) { opacity: 1; max-width: none; }
+  .rail:hover:not(.is-releasing) .nav-section { height: auto; margin-block: var(--space-4) var(--space-1); }
+  .rail:hover:not(.is-releasing) .nav-count { display: inline-block; }
+}
 .main { padding: 28px 32px 64px; min-width: 0; }
 .page {
   width: 100%;
@@ -514,7 +540,7 @@ input[disabled], select[disabled], textarea[disabled] { opacity: .6; cursor: not
 .badge svg { width: 13px; height: 13px; flex: 0 0 13px; }
 .badge--neutral { color: var(--color-text-muted); background: var(--color-neutral-surface); border-color: var(--color-neutral-border); }
 .badge--info { color: var(--color-info-text); background: var(--color-info-surface); border-color: var(--color-info-border); }
-.badge--primary { color: var(--color-primary-hover); background: var(--color-primary-surface); border-color: var(--color-primary-border); }
+.badge--primary { color: var(--color-primary-text); background: var(--color-primary-surface); border-color: var(--color-primary-border); }
 .badge--success { color: var(--color-success); background: var(--color-success-surface); border-color: var(--color-success-border); }
 .badge--warning { color: var(--color-warning); background: var(--color-warning-surface); border-color: var(--color-warning-border); }
 .badge--danger { color: var(--color-danger); background: var(--color-danger-surface); border-color: var(--color-danger-border); }
@@ -729,7 +755,7 @@ table.data td.num, table.data th.num { text-align: right; font-variant-numeric: 
    ------------------------------------------------------------- */
 /* 行動版導覽開關：桌面隱藏，窄螢幕顯示 */
 .nav-toggle { display: none; }
-@media (max-width: 768px) {
+@media (max-width: 768px), (hover: none), (pointer: coarse) {
   .shell, .shell.is-collapsed {
     --rail-width: 1fr;
     grid-template-columns: minmax(0, 1fr);
@@ -747,7 +773,7 @@ table.data td.num, table.data th.num { text-align: right; font-variant-numeric: 
     border-bottom: 1px solid var(--color-border-soft);
     overflow: visible;
   }
-  .sidebar-toggle { display: none; }
+  .rail-pin { display: none; }
   .brand, .shell.is-collapsed .brand { margin: 0 auto 0 0; padding: 0; gap: var(--space-2); }
   .brand-copy, .shell.is-collapsed .brand-copy { display: grid; }
   .nav-section { display: none; }
@@ -846,7 +872,46 @@ table.data td.num, table.data th.num { text-align: right; font-variant-numeric: 
   .empty-state { padding-inline: var(--space-3); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shell, .sidebar-toggle svg, .progress-bar, .nav-link, .button { transition: none; }
+  .shell, .rail, .rail *, .progress-bar, .nav-link, .button { transition: none; }
   .spinner { animation-duration: 1.6s; }
   .skeleton { animation: none; }
+}
+
+/* Shared App switcher; registered in docs/05-components.md §12. */
+.dialog--apps { width: min(100%, var(--app-switcher-width)); }
+.dialog--apps .field-hint { color: var(--color-app-description); }
+.app-switcher { display: grid; gap: var(--space-6); }
+.app-switcher-group { display: grid; gap: var(--space-3); min-width: 0; }
+.app-switcher-heading { color: var(--color-app-description); font-size: 13px; }
+.app-switcher-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.app-switcher-grid > li { min-width: 0; }
+.app-tile {
+  display: flex; flex-direction: column; gap: var(--space-1); height: 100%; min-width: 0;
+  padding: var(--space-2); background: var(--color-surface-1); color: var(--color-text);
+  border: 1px solid var(--color-border-soft); border-radius: var(--radius-md); text-decoration: none;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+}
+.app-tile:hover, .app-tile:focus-visible { border-color: var(--color-info); background: var(--color-bg); }
+.app-tile-media { display: block; position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-sm); background: var(--color-bg); margin-bottom: var(--space-2); }
+.app-tile-media img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--duration-normal) ease; }
+.app-tile:hover img, .app-tile:focus-visible img { transform: scale(1.035); }
+.app-tile-access { position: absolute; top: var(--space-2); right: var(--space-2); }
+.app-tile-access.badge--success { background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface-1)); }
+.badge--private { background: color-mix(in srgb, var(--color-warning) 14%, var(--color-surface-1)); color: var(--color-warning); border-color: var(--color-warning-border); }
+.app-tile-title { display: flex; align-items: center; gap: var(--space-2); font-size: 14px; padding-inline: var(--space-1); }
+.app-tile-title svg { flex: 0 0 14px; margin-left: auto; color: var(--color-app-description); }
+.app-tile-description { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--color-app-description); font-size: 12px; padding-inline: var(--space-1); }
+.app-tile-note { display: flex; align-items: center; gap: var(--space-1); padding-inline: var(--space-1); color: var(--color-warning); font-size: 12px; }
+@media (max-width: 768px) { .app-switcher-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) {
+  .app-switcher-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-tile { display: grid; grid-template-columns: var(--app-tile-mobile-image-width) minmax(0, 1fr); column-gap: var(--space-2); align-content: start; }
+  .app-tile-media { grid-row: 1 / span 4; margin-bottom: 0; align-self: start; }
+  .app-tile-title, .app-tile-description, .app-tile-note { grid-column: 2; padding-inline: 0; }
+  .app-tile-access { top: var(--space-1); right: var(--space-1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail, .rail * { transition: none !important; animation: none !important; }
+  .app-tile, .app-tile-media img { transition: none; }
+  .app-tile:hover img, .app-tile:focus-visible img { transform: none; }
 }

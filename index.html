@@ -2,20 +2,25 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
+  <script>
+    (() => {
+      let theme;
+      try { theme = localStorage.getItem('frc8725.theme'); } catch {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>皮帶與齒輪工具 | Team 8725</title>
   <meta name="description" content="Team 8725 的 HTD-5M 時規皮帶長度、惰輪位置、齒輪比計算與齒數計數工具。">
   <link rel="icon" href="assets/images/icon.ico">
   <link rel="icon" type="image/png" href="assets/images/logo.png">
-  <script>
-    // 在樣式套用前還原使用者選的配色，避免閃爍
-    try { if (localStorage.getItem('frc8725.tools.theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (_) {}
-  </script>
   <link rel="stylesheet" href="styles/fonts.css">
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/base.css">
   <link rel="stylesheet" href="styles/theme-light.css">
-  <link rel="stylesheet" href="styles/theme-contrast.css">
   <link rel="stylesheet" href="styles/app.css">
 </head>
 <body>
@@ -23,9 +28,6 @@
 
   <div class="shell tool-shell" id="app-shell">
     <nav class="rail" id="rail" aria-label="計算模式">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle aria-label="收合側邊欄" aria-expanded="true">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-left.svg#icon-chevron-left"></use></svg>
-      </button>
 
       <a class="brand" href="#/tension" id="brandLink" aria-label="Team 8725 皮帶與齒輪工具">
         <img class="brand-logo" src="assets/images/logo.png" alt="">
@@ -40,15 +42,15 @@
       </button>
 
       <div class="nav-panel" id="nav-panel">
-        <div class="nav-group nav-group--home">
+        <div class="nav-group" id="nav-group">
           <a class="nav-link" href="#/home" id="btnModeHome">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-home.svg#icon-home"></use></svg>
             <span id="navHomeText">首頁</span>
           </a>
-        </div>
+
         <hr class="nav-divider" aria-hidden="true">
-        <p class="nav-section" id="navSectionModeLabel">計算模式 (Mode)</p>
-        <div class="nav-group" id="nav-group">
+          <p class="nav-section" id="navSectionModeLabel">計算模式 (Mode)</p>
+
           <a class="nav-link is-active" href="#/belt" id="btnMode5" aria-current="page">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons-tools/icon-tool-belt.svg#icon-tool-belt"></use></svg>
             <span id="navMode5Text">皮帶計算</span>
@@ -97,6 +99,21 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons-tools/icon-tool-parts.svg#icon-tool-parts"></use></svg>
             <span id="navMode10Text">零件清單</span>
           </a>
+          <a class="nav-link" href="#/nest" id="btnMode12">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons-tools/icon-tool-nest.svg#icon-tool-nest"></use></svg>
+            <span id="navMode12Text">DXF 拼版</span>
+          </a>
+        </div>
+        <div class="rail-foot" id="rail-foot">
+          <div class="rail-actions">
+            <div id="app-switcher-nav"></div>
+            <div id="theme-toggle"></div>
+            <button class="nav-link rail-pin" type="button" data-rail-pin aria-pressed="false" aria-label="固定展開側欄" title="固定展開側欄">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-lock.svg#icon-lock"></use></svg>
+              <span>固定展開側欄</span>
+            </button>
+          </div>
+          <div id="rail-user"><div class="rail-user" title="訪客 · 公開工具" aria-label="訪客 · 公開工具"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-user.svg#icon-user"></use></svg><span class="rail-user-copy"><strong>訪客</strong><small>公開工具</small></span></div></div>
         </div>
       </div>
     </nav>
@@ -122,10 +139,6 @@
               <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-chevron-down.svg#icon-chevron-down"></use></svg>
             </div>
           </div>
-          <button type="button" class="button button--ghost" id="btnTheme" aria-pressed="false">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-zap.svg#icon-zap"></use></svg>
-            <span id="btnThemeText">白色主題</span>
-          </button>
           <button type="button" class="button button--ghost" id="btnShareCode">
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons/icon-send.svg#icon-send"></use></svg>
             <span id="btnShareCodeText">分享代碼</span>
@@ -823,6 +836,7 @@
       <!-- ================= 機構計算（齒輪中心距、機構速度、重心翻倒、彈簧平衡） ================= -->
       <div class="home-view" id="homeView" hidden></div>
       <div class="home-view parts-view" id="partsView" hidden></div>
+      <div class="multi-view nest-view" id="nestView" hidden></div>
       <div class="calc-view" id="calcView" hidden></div>
     </main>
   </div>

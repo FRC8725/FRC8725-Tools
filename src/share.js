@@ -108,12 +108,12 @@ export async function copyText(text) {
   }
 }
 
-function cssColor(name, fallback) {
+function cssColor(name) {
   const probe = document.createElement('span');
   probe.style.color = `var(${name})`;
   probe.hidden = true;
   document.body.appendChild(probe);
-  const c = getComputedStyle(probe).color || fallback;
+  const c = getComputedStyle(probe).color;
   probe.remove();
   return c;
 }
@@ -126,12 +126,12 @@ export function exportAnnotatedPng({ canvas, title, lines = [], table = null, fi
   const pad = Math.round(24 * dpr);
   const font = getComputedStyle(document.documentElement).getPropertyValue('--font-family').trim() || 'sans-serif';
   const col = {
-    bg: cssColor('--color-bg', '#111'),
-    surface: cssColor('--color-surface-1', '#1a1a1a'),
-    text: cssColor('--color-text', '#eee'),
-    muted: cssColor('--color-text-muted', '#999'),
-    primary: cssColor('--color-primary', '#d4553b'),
-    border: cssColor('--color-border-soft', '#333')
+    bg: cssColor('--color-bg'),
+    surface: cssColor('--color-surface-1'),
+    text: cssColor('--color-text'),
+    muted: cssColor('--color-text-muted'),
+    primary: cssColor('--color-primary-text'),
+    border: cssColor('--color-border-soft')
   };
   const titleH = Math.round(30 * dpr), lineH = Math.round(22 * dpr), rowH = Math.round(24 * dpr);
   const headH = pad + titleH + lines.length * lineH + pad / 2;

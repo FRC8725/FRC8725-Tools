@@ -596,7 +596,7 @@ export function createCalcs({ t, toast, pasteCode, getRatio }) {
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const col = {
-      text: cssColor('--color-text'), muted: cssColor('--color-text-muted'), primary: cssColor('--color-primary'),
+      text: cssColor('--color-text'), muted: cssColor('--color-text-muted'), primary: cssColor('--color-primary-text'),
       success: cssColor('--color-success'), danger: cssColor('--color-danger'), grid: cssColor('--color-border-soft')
     };
     g.clearRect(0, 0, W, H);
