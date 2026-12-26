@@ -1,0 +1,593 @@
+/* =============================================================
+   MistTasks | 產品樣式層
+   - 共用 token 來自 styles/tokens.css
+   - 共用元件來自 styles/base.css（四個 App 逐字元相同，不得在此覆寫）
+   - 本檔只放任務系統專屬的領域元件，且一律 var()，不得出現色碼
+   ============================================================= */
+
+:root {
+  --color-grid-line: color-mix(in srgb, var(--color-text) 7%, transparent);
+  --color-grid-weekend: color-mix(in srgb, var(--color-text) 3%, transparent);
+  --color-today-line: color-mix(in srgb, var(--color-primary) 70%, transparent);
+}
+
+/* -------------------------------------------------------------
+   任務系統專屬的領域元件
+   （任務列 / 任務詳細 / 看板 / 甘特圖 / 組別 / 協作者選擇）
+   ------------------------------------------------------------- */
+/* -------------------------------------------------------------
+   7. 表單
+   ------------------------------------------------------------- */
+.collaborator-picker {
+  width: 100%; min-height: var(--control-height);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2);
+  padding: 4px 8px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  text-align: left;
+  cursor: pointer;
+}
+.collaborator-picker:hover { border-color: var(--color-text-muted); }
+.collaborator-picker > svg { width: 17px; height: 17px; color: var(--color-text-muted); }
+.collaborator-picker strong { color: var(--color-text-muted); font-size: 12px; white-space: nowrap; }
+.collaborator-options { display: grid; gap: 4px; }
+.collaborator-option {
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+}
+.collaborator-option:hover { border-color: var(--color-border); }
+.collaborator-option > input { margin-top: 0; }
+.collaborator-person {
+  min-width: 0; flex: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+}
+.collaborator-person > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collaborator-teams { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; font-size: 11px; }
+.team-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 7px;
+  color: var(--color-text-muted);
+  border: 1px solid color-mix(in srgb, var(--team-color) 45%, var(--color-border));
+  border-radius: var(--radius-xs);
+}
+.team-label::before, .team-color {
+  content: "";
+  width: 9px; height: 9px;
+  flex: 0 0 9px;
+  background: var(--team-color);
+  border-radius: 3px;
+}
+.team-card { border-top: 3px solid var(--team-color); }
+.team-card-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.team-card-head h2 { min-width: 0; font-size: 17px; }
+.team-card-head .tag { margin-left: auto; }
+.member-team-field { gap: var(--space-2); }
+.member-team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.member-team-option {
+  min-height: 52px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2);
+  padding: 10px 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.member-team-option:hover { border-color: var(--color-border); }
+.member-team-option:has(input:checked) { border-color: var(--team-color); background: var(--color-hover-overlay); }
+.member-team-option input { width: 17px; height: 17px; margin: 0; accent-color: var(--team-color); }
+.member-team-option > svg { width: 18px; height: 18px; color: var(--team-color); opacity: 0; }
+.member-team-option:has(input:checked) > svg { opacity: 1; }
+.member-team-copy { min-width: 0; display: grid; }
+.member-team-copy strong { font-size: 14px; }
+/* -------------------------------------------------------------
+   11. 任務列表
+   ------------------------------------------------------------- */
+.task-list { display: grid; gap: var(--space-2); }
+.task-row {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  color: var(--color-text);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+}
+.task-row:hover { background: var(--color-surface-2); border-color: var(--color-border); }
+.task-flag { align-self: stretch; background: var(--color-neutral-border); }
+.task-flag--low { background: var(--color-neutral-border); }
+.task-flag--normal { background: var(--color-info); }
+.task-flag--high { background: var(--color-warning); }
+.task-flag--urgent { background: var(--color-danger); }
+.task-main { min-width: 0; display: grid; gap: 5px; padding-left: var(--space-4); }
+.task-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.task-title {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 15px; font-weight: 600;
+  text-decoration: none;
+}
+.task-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+}
+.task-meta-item { display: inline-flex; align-items: center; gap: 5px; }
+.task-meta-item svg { width: 14px; height: 14px; flex: 0 0 14px; }
+.task-meta-item.is-overdue { color: var(--color-danger); font-weight: 700; }
+.task-meta-item.is-soon { color: var(--color-warning); font-weight: 700; }
+.task-side { display: flex; align-items: center; gap: var(--space-2); }
+.task-row.is-overdue { border-color: var(--color-danger-border); }
+.task-row.is-done .task-title { color: var(--color-text-muted); }
+/* -------------------------------------------------------------
+   12. 表格
+   ------------------------------------------------------------- */
+table.data .reviewed-at {
+  width: 150px;
+  min-width: 150px;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* -------------------------------------------------------------
+   13. 任務詳細頁
+   ------------------------------------------------------------- */
+.detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-4); align-items: start; }
+.detail-main, .detail-side { display: grid; gap: var(--space-4); min-width: 0; }
+.detail-card { height: 280px; }
+.detail-block, .detail-card {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+/* 桌面：整頁剛好一個視窗高，方塊排在 4 欄 × 3 列的等分格子上。
+   每個方塊都佔整數格（寬高為整數比），依使用量分配大小：
+   留言 2×2、檢查清單與任務資訊 1×2、任務說明 2×1、相關連結與操作紀錄 1×1。 */
+@media (min-width: 1101px) {
+  .page--detail {
+    height: 100%;
+    min-height: 640px;
+    display: flex;
+    flex-direction: column;
+  }
+  .page--detail > * { flex: 0 0 auto; }
+  .page--detail > .detail-layout {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "desc     desc     checklist info"
+      "comments comments checklist info"
+      "comments comments links     activity";
+    align-items: stretch;
+  }
+  .page--detail .detail-main, .page--detail .detail-side { display: contents; }
+  .page--detail .detail-block, .page--detail .detail-card,
+  .page--detail .thread-panel.detail-card { height: auto; min-height: 0; }
+  .page--detail [data-scroll-key="desc"] { grid-area: desc; }
+  .page--detail .checklist-panel { grid-area: checklist; }
+  .page--detail [data-scroll-key="info"] { grid-area: info; }
+  .page--detail [data-scroll-key="links"] { grid-area: links; }
+  .page--detail .comment-panel { grid-area: comments; }
+  .page--detail [data-scroll-key="activity"] { grid-area: activity; }
+}
+.detail-desc { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
+.checklist { display: grid; gap: 2px; }
+.check-item {
+  display: flex; align-items: flex-start; gap: var(--space-3);
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+}
+.check-item:hover { background: var(--color-hover-overlay); }
+.check-item input { margin-top: 6px; }
+.check-item-body { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.check-item-text { font-size: 14px; overflow-wrap: anywhere; }
+.check-item.is-done .check-item-text { color: var(--color-text-muted); text-decoration: line-through; }
+.check-item small { color: var(--color-text-muted); font-size: 11.5px; }
+.link-item {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 44px;
+  padding: 8px 10px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-sm);
+}
+.link-item a { min-width: 0; display: grid; gap: 1px; color: var(--color-text); text-decoration: none; }
+.link-item a strong { font-size: 14px; }
+.link-item a small { color: var(--color-text-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-item a:hover strong { text-decoration: underline; }
+.link-item > svg { width: 17px; height: 17px; flex: 0 0 17px; color: var(--color-text-muted); }
+.person-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 留言與檢查清單：標題列與輸入列固定，只有中間的清單捲動。 */
+.thread-panel.detail-card {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  height: 420px;
+  overflow: hidden;
+  padding-bottom: var(--space-4);
+}
+.thread-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.thread-list {
+  padding-bottom: var(--space-2);
+  flex: 1 1 auto;
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+}
+.thread-list--dialog { height: min(60vh, 560px); flex: none; }
+.thread { display: flex; flex-direction: column; gap: var(--space-3); }
+.thread-empty { padding: var(--space-4) 0; color: var(--color-text-muted); font-size: 13px; text-align: center; list-style: none; }
+.panel-composer {
+  display: flex; align-items: flex-end; gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-soft);
+}
+.panel-composer textarea, .panel-composer input { flex: 1 1 auto; min-height: var(--control-height); }
+.panel-composer textarea { max-height: 150px; resize: none; line-height: 1.5; }
+.panel-composer .button { flex: 0 0 auto; width: var(--control-height); padding: 0; }
+.comment {
+  display: grid; gap: 6px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+.comment:last-child { border-bottom: 0; }
+.comment-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.comment-head strong { font-size: 13.5px; }
+.comment-head time { color: var(--color-text-muted); font-size: 12px; }
+.comment-head .row { margin-left: auto; }
+.comment-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.timeline { display: grid; gap: 0; }
+.timeline-item {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.timeline-dot {
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: 7px;
+  color: var(--color-text-muted);
+}
+.timeline-dot svg { width: 12px; height: 12px; }
+.timeline-body { display: grid; gap: 2px; font-size: 13.5px; }
+.timeline-body time { color: var(--color-text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.timeline-body .change { color: var(--color-text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.page--home {
+  /* 首頁與看板：頁面剛好一個視窗高，只有任務卡片區自己捲動（92 = .main 上下內距）。 */
+  height: 100%;
+  min-height: 480px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.home-top { display: grid; gap: var(--space-5); }
+.home-task-panels {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+}
+.home-task-panel {
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.home-task-panel-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* 磁吸：停下來時一定對齊某張卡片的上緣，不會只露出半張 */
+  scroll-snap-type: y mandatory;
+  scroll-padding-block: var(--space-5);
+}
+.home-task-panel-body .task-row { scroll-snap-align: start; }
+.home-task-panel .task-row {
+  grid-template-columns: 4px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+}
+.home-task-panel .task-main { padding-left: var(--space-3); }
+.home-task-panel .task-side {
+  grid-column: 2;
+  padding-bottom: var(--space-1);
+}
+/* 外殼剛好一個視窗高，只有 .main 在內容超出時捲動；
+   首頁、看板、清單類頁面與任務詳細頁以 height: 100% 填滿 .main，不必再用固定數字推算導覽列與內距的高度。 */
+.shell { height: 100dvh; }
+/* .rail 是 sticky，自成一個疊層；.main 改成 position: relative 之後會畫在它上面，
+   把凸出側邊欄的收合鈕蓋住。讓側邊欄整層在上。 */
+.rail { z-index: var(--z-nav); }
+.main {
+  /* position: relative 讓頁面內絕對定位的元素（例如 .visually-hidden 的標籤）以 .main 為準，
+     否則它們會以整份文件為準，把視窗撐出額外的捲動。 */
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.main:has(> .page--fill, > .page--home, > .page--board) { padding-bottom: var(--space-8); }
+/* 看板本身底部已留 16 給橫向捲動條，外層少留一些，合計同樣是 32。 */
+.main:has(> .page--board) { padding-bottom: var(--space-4); }
+@media (min-width: 1101px) {
+  .main:has(> .page--detail) { padding-bottom: var(--space-8); }
+}
+/* 清單類頁面（任務清單、我的任務、甘特圖、專案、操作紀錄、成員管理）：
+   頁面剛好一個視窗高，標題與工具列固定，只有 .page-scroll 那一塊捲動。 */
+.page--fill {
+  height: 100%;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+.page--fill > * { flex: 0 0 auto; }
+.page--fill > .page-scroll, .page--fill > .page-fill-body { flex: 1 1 0; min-height: 0; }
+.page-fill-body { display: flex; flex-direction: column; }
+.page-fill-body > * { flex: 0 0 auto; }
+.page-fill-body > .page-scroll { flex: 1 1 0; min-height: 0; }
+.page-scroll {
+  overflow: auto;
+  padding-bottom: var(--space-4);   /* 捲到底時最後一項與邊緣之間留白 */
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  align-content: start;
+}
+/* 捲動交給外層，表格與甘特圖本身不再另外捲（避免巢狀捲動），表頭固定在上緣。 */
+.page-scroll .table-wrap, .page-scroll .gantt { overflow: visible; }
+.page-scroll table.data thead th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-1); }
+/* 任務清單工具列：一列放搜尋、篩選與排序，下方一列快速篩選。 */
+.list-toolbar { display: grid; gap: var(--space-2); }
+.list-toolbar-row { display: flex; align-items: center; gap: var(--space-2); }
+.list-toolbar-row .toolbar-search { flex: 1 1 auto; }
+.list-toolbar-sort { flex: 0 0 200px; }
+.list-toolbar .quick-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.list-toolbar .chip { flex: 0 0 auto; }
+.filter-grid--dialog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* .button 設了 display，hidden 屬性要明確蓋過去才會真的隱藏。 */
+.button[hidden] { display: none; }
+/* 區塊內的捲動條：細版，把手用外框色，軌道透明。 */
+.board, .board-col-body, .home-task-panels, .home-task-panel-body,
+.detail-block, .detail-card, .thread-list, .page-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+/* -------------------------------------------------------------
+   14. 看板
+   ------------------------------------------------------------- */
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(260px, 1fr));
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  overflow-x: auto;
+  align-items: stretch;
+  min-height: 0;
+}
+.page--board {
+  height: 100%;
+  min-height: 480px;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.board-col {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-3);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.board-col-head { display: flex; align-items: center; gap: var(--space-2); }
+.board-col-head > svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.board-col-head h2 { font-size: 13px; }
+.board-col-head .count { margin-left: auto; color: var(--color-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.board-col-body {
+  padding-bottom: var(--space-2);
+  /* 卡片有 overflow: hidden，最小高度會變成 0；固定列高為內容高度，欄位滿了也不會被壓扁。 */
+  display: grid; gap: var(--space-2); align-content: start; grid-auto-rows: max-content;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-snap-type: y mandatory;
+}
+.board-col-body > .board-card { scroll-snap-align: start; }
+.board-card {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease;
+}
+.board-card:hover { border-color: var(--color-border); }
+.board-card.is-overdue { border-color: var(--color-danger-border); }
+.board-card-main { min-width: 0; display: grid; gap: 6px; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-3); }
+.board-card .task-meta { display: grid; gap: 4px; }
+.board-card:focus-visible { outline: 2px solid var(--color-text-muted); outline-offset: -2px; }
+.board-card-title { font-size: 14px; overflow-wrap: anywhere; }
+.board-status-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 4px; padding-top: var(--space-2); border-top: 1px solid var(--color-border-soft); }
+.board-status-button { min-height: var(--control-height); padding: 3px 7px; font-size: 11px; }
+.board-status-button svg { width: 13px; height: 13px; }
+.board-empty {
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+/* -------------------------------------------------------------
+   15. 甘特圖
+   ------------------------------------------------------------- */
+.gantt { display: grid; gap: 0; overflow-x: auto; }
+.gantt-inner {
+  --gantt-label-width: 240px;
+  width: 100%;
+  min-width: calc(var(--gantt-label-width) + var(--gantt-track-min));
+  display: grid;
+}
+.gantt-row {
+  display: grid;
+  grid-template-columns: var(--gantt-label-width) minmax(var(--gantt-track-min), 1fr);
+  border-bottom: 1px solid var(--color-border-soft);
+}
+.gantt-row:last-child { border-bottom: 0; }
+.gantt-head { position: sticky; top: 0; z-index: 2; background: var(--color-surface-1); }
+.gantt-label {
+  position: sticky; left: 0; z-index: 1;
+  display: grid; gap: 2px; align-content: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-1);
+  border-right: 1px solid var(--color-border-soft);
+  min-width: 0;
+}
+.gantt-label a { color: var(--color-text); font-size: 13px; font-weight: 600; text-decoration: none; }
+.gantt-label a:hover { text-decoration: underline; }
+.gantt-label small { color: var(--color-text-muted); font-size: 11px; }
+.gantt-track { position: relative; height: 46px; }
+.gantt-head .gantt-track { height: 42px; }
+.gantt-cells { position: absolute; inset: 0; display: grid; }
+.gantt-cell { border-right: 1px solid var(--color-grid-line); }
+.gantt-cell.is-weekend { background: var(--color-grid-weekend); }
+.gantt-tick {
+  display: grid; align-content: center; justify-items: center; gap: 1px;
+  padding: 4px 2px;
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  border-right: 1px solid var(--color-grid-line);
+}
+.gantt-tick strong { color: var(--color-text); font-size: 11px; }
+.gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--color-today-line); z-index: 3; }
+.gantt-bar {
+  position: absolute; top: 50%;
+  height: 22px;
+  display: flex; align-items: center;
+  padding: 0 8px;
+  transform: translateY(-50%);
+  background: var(--color-primary-surface);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-xs);
+  color: var(--color-text);
+  font-size: 11.5px;
+  text-decoration: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gantt-bar:hover { border-color: var(--color-primary); }
+.gantt-bar--done { background: var(--color-success-surface); border-color: var(--color-success-border); }
+.gantt-bar--overdue { background: var(--color-danger-surface); border-color: var(--color-danger-border); }
+.gantt-bar--review { background: var(--color-info-surface); border-color: var(--color-info-border); }
+.gantt-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); color: var(--color-text-muted); font-size: 12px; }
+.gantt-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-swatch { width: 14px; height: 10px; border-radius: 2px; border: 1px solid var(--color-border); }
+.legend-swatch--plan { background: var(--color-primary-surface); border-color: var(--color-primary-border); }
+.legend-swatch--done { background: var(--color-success-surface); border-color: var(--color-success-border); }
+.legend-swatch--overdue { background: var(--color-danger-surface); border-color: var(--color-danger-border); }
+.legend-swatch--review { background: var(--color-info-surface); border-color: var(--color-info-border); }
+/* -------------------------------------------------------------
+   17. 響應式
+   ------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .home-task-panels {
+    grid-template-columns: repeat(4, minmax(260px, 1fr));
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+}
+@media (max-width: 900px) {
+  .task-row { grid-template-columns: 4px minmax(0, 1fr); padding-right: var(--space-3); }
+  .task-side { grid-column: 2; padding-bottom: var(--space-1); }
+}
+/* 行動版導覽開關：桌面隱藏，窄螢幕顯示 */
+@media (max-width: 768px) {
+  .detail-layout, .detail-main, .detail-side { min-width: 0; }
+  /* 行動版：上方導覽列 59 + .main 上下內距 74 */
+  .page--home, .page--board, .page--fill { min-height: 420px; }
+  .main:has(> .page--fill, > .page--home, > .page--board) { padding-bottom: var(--space-6); }
+  /* 首頁的統計卡在手機上排成一列、左右滑動，把高度留給下方的任務面板。 */
+  .page--home .grid--stats { grid-auto-flow: column; grid-auto-columns: minmax(140px, 1fr); grid-template-columns: none; overflow-x: auto; scrollbar-width: none; }
+  .page--home .stat { min-height: 0; }
+  /* 與側邊選單重複的頁首捷徑（看板、甘特圖、任務清單）在手機上收起，把高度留給清單。 */
+  .page-head-actions .nav-shortcut { display: none; }
+  .page--fill .toolbar .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-toolbar-sort { flex-basis: 150px; }
+  .board, .home-task-panels {
+    width: 100%;
+    grid-template-columns: repeat(4, 100%);
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-inline: contain;
+  }
+  .board-col, .home-task-panel { scroll-snap-align: start; }
+  .gantt-inner { --gantt-label-width: 150px; }
+}
+@media (max-width: 480px) {
+  .list-toolbar-row { flex-wrap: wrap; }
+  .list-toolbar-row .toolbar-search { flex-basis: 100%; }
+  .list-toolbar-row > .button, .list-toolbar-sort { flex: 1 1 0; }
+  .filter-grid--dialog { grid-template-columns: 1fr; }
+  /* 快速篩選在手機上維持一列、左右滑動，不佔掉清單的高度。 */
+  .list-toolbar .quick-filters { display: flex; }
+  .list-toolbar .quick-filters .chip { width: auto; }
+  .board { grid-template-columns: repeat(4, 100%); }
+  .member-team-grid { grid-template-columns: 1fr; }
+  .task-row { gap: var(--space-2); padding-right: var(--space-3); }
+  .task-main { padding-left: var(--space-3); }
+  .task-side { flex-wrap: wrap; }
+  .comment-head .row { width: 100%; margin-left: 0; }
+  .gantt-inner { --gantt-label-width: 120px; }
+  .gantt-label { padding-inline: var(--space-2); }
+}
+
+/* -------------------------------------------------------------
+   18. 版本與更新提示
+   ------------------------------------------------------------- */
+.app-version { overflow: hidden; white-space: nowrap; padding: 0 var(--space-2); color: var(--color-text-muted); font-size: 11px; }
+.update-notice {
+  position: fixed; z-index: 72;
+  top: var(--space-4); left: 50%;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 6px 6px 6px 16px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-floating);
+  font-size: 14px;
+}
+
+
+/* 行動版導覽：連結排成兩欄、使用者資訊與版本併成一列，不必捲動就能看到全部。 */
+@media (max-width: 768px) {
+  .nav-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .nav-link { min-height: 44px; padding: 8px 10px; }
+  .rail-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .rail-identity { flex: 1 1 auto; display: flex; align-items: center; }
+  .rail-user { flex: 1 1 auto; min-width: 0; padding: 6px 10px; }
+  .rail-user-copy { display: flex; align-items: baseline; gap: var(--space-2); }
+  .app-version { display: inline; flex: 0 0 auto; }
+}
+
+/* 表格橫向捲動，所以按鈕文字不折行 */
+table.data .button { white-space: nowrap; }

@@ -29,6 +29,7 @@ export function h(strings, ...values) {
 
 /**
  * 圖示檔所在路徑（相對於頁面）。
+ * 傳空字串代表圖示已用 <symbol> 內嵌在頁面裡。
  * 網站掛在子路徑、或像 starter 這樣頁面不在根目錄時，在啟動時呼叫一次 setIconBase()。
  */
 let iconBase = 'assets/icons';
@@ -42,7 +43,7 @@ export function icon(name, { label = '', className = '' } = {}) {
   const a11y = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
   const cls = className ? ` class="${escapeHtml(className)}"` : '';
   const safeName = /^icon-[a-z0-9-]+$/.test(name) ? name : 'icon-alert';
-  return `<svg${cls} ${a11y} viewBox="0 0 24 24"><use href="${iconBase}/${safeName}.svg#${safeName}"></use></svg>`;
+  return `<svg${cls} ${a11y} viewBox="0 0 24 24"><use href="${iconBase ? `${iconBase}/${safeName}.svg` : ''}#${safeName}"></use></svg>`;
 }
 
 export function qs(selector, scope = document) {
@@ -52,8 +53,6 @@ export function qsa(selector, scope = document) {
   return [...scope.querySelectorAll(selector)];
 }
 
-/** 事件委派：回傳解除註冊函式。 */
-/** 取得姓名縮寫作為頭像文字。 */
 /** 按鈕送出中狀態：固定寬度、避免重複提交。 */
 export function setLoading(button, loading, loadingLabel = '處理中…') {
   if (!button) return;
@@ -124,10 +123,54 @@ export function clearFieldErrors(form) {
   });
 }
 
+/**
+ * 重繪（innerHTML）會讓內部捲動區回到最上面；有磁吸的區塊還會被吸回第一張卡片。
+ * 重繪前記下每個 [data-scroll-key] 的位置，重繪後還原。
+ */
+export function keepScroll(scope, render) {
+  const saved = new Map();
+  scope.querySelectorAll('[data-scroll-key]').forEach((node) => {
+    saved.set(node.dataset.scrollKey, { top: node.scrollTop, left: node.scrollLeft });
+  });
+  render();
+  scope.querySelectorAll('[data-scroll-key]').forEach((node) => {
+    const position = saved.get(node.dataset.scrollKey);
+    if (!position) return;
+    // 磁吸會在還原時重新挑選對齊點；先關掉、還原、下一個畫格再打開，才會停在原本那張卡片。
+    const snap = node.style.scrollSnapType;
+    node.style.scrollSnapType = 'none';
+    node.scrollTop = position.top;
+    node.scrollLeft = position.left;
+    requestAnimationFrame(() => { node.style.scrollSnapType = snap; });
+  });
+}
+
 export function debounce(fn, wait = 220) {
   let timer = 0;
   return (...args) => {
     clearTimeout(timer);
     timer = setTimeout(() => fn(...args), wait);
   };
+}
+
+/** 捲動區是否停在最底（留言更新後決定要不要跟著捲到最新）。 */
+export function isAtBottom(node) {
+  return Boolean(node) && node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+}
+
+/** 輸入框跟著內容長高，最多約 6 行，再多就在框內捲動。 */
+export function autosize(textarea) {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${Math.min(textarea.scrollHeight + 2, 150)}px`;
+}
+
+/** 整張卡片可點（role="link" tabindex="0"），不攔截卡片內的控制項；Enter／Space 等同點擊。 */
+export function bindCardLink(node, open) {
+  const inner = 'button, a, input, select, textarea';
+  node.addEventListener('click', (event) => { if (!event.target.closest(inner)) open(); });
+  node.addEventListener('keydown', (event) => {
+    if (event.target.closest(inner) || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    open();
+  });
 }

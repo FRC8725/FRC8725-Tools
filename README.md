@@ -33,13 +33,13 @@ FRC Team 8725 Misty Panther 的機構設計工具箱：皮帶、鏈條、齒輪�
 | 齒輪齒數計數器 | `#/counter` | 用相機或照片辨識齒輪輪廓並數齒 | 實驗中 |
 | 零件清單 | `#/parts` | 貼上好幾個分享代碼，列出要準備的零件與數量 | 正式 |
 
-左側選單分成三段：首頁、計算模式（各計算工具）、零件清單。
+左側選單依序是首頁、各計算工具與零件清單，`Alt`＋數字可以直接切換；手機版從右上角的選單按鈕打開。每個工具都是左邊設定、右邊結果與畫布，窄螢幕則改成上下排列。
 
 ## 共通操作
 
-- **頁首按鈕**：切換語言（繁體中文／English）、白色／深色主題、分享代碼、貼上代碼、複製報告。
-- **我的配置**：在每個工具左上方輸入名稱按「儲存」，之後可以搜尋、載入、複製代碼或刪除。資料存在你自己的瀏覽器裡。
-- **上一步／下一步**：畫布左上角的箭頭，或 `Ctrl+Z`／`Ctrl+Y`（在輸入框裡打字時不會被攔截）。
+- **頁首按鈕**：上一步／下一步、貼上代碼、複製報告、分享代碼。語言（繁體中文／English）與深色／淺色主題在左側選單下方。
+- **我的配置**：在皮帶、鏈條與各計算器的「我的配置」分頁輸入名稱按「儲存」，之後可以搜尋、載入、複製代碼或刪除。資料存在你自己的瀏覽器裡。
+- **上一步／下一步**：頁首的箭頭，或 `Ctrl+Z`／`Ctrl+Y`（在輸入框裡打字時不會被攔截）。
 - **分享代碼**：按頁首「分享代碼」會跳出一串 `8725B1z.…`（皮帶／鏈條）、`8725G1z.…`（齒輪比）或 `8725C1z.…`（其他計算頁）的代碼。把代碼傳給隊友，對方按「貼上代碼」，或在頁面空白處直接 `Ctrl+V`，就會切到對應的工具並載入同一份配置。
 
 ![分享代碼](docs/images/share.webp)
@@ -59,11 +59,11 @@ FRC Team 8725 Misty Panther 的機構設計工具箱：皮帶、鏈條、齒輪�
 5. **上鎖**：卡片上的鎖頭可以固定輪子，固定的輪子不能拖，也不會被自動張緊或一鍵修復移動。
 6. **自動決定繞行順序**：預設開啟，避免皮帶交叉；拖動時會沿用原本順序，不會突然翻面。
 
-上排三個數字只顯示會跟著輸入變的結果（例如目標是齒數時顯示算出的中心距），右上角的標籤會提示有幾個錯誤或提醒。
+上排數字會跟著輸入變（例如目標是齒數時顯示算出的中心距），「狀態」顯示有幾個錯誤或提醒，細節與各輪計算結果在「結果」分頁。
 
 ### 一鍵修復與改善提醒
 
-有錯誤（例如輪子重疊、嚙合齒數太少一定會跳齒、皮帶交叉）時，畫布上方會出現橘色的 **「一鍵修復」**：
+有錯誤（例如輪子重疊、嚙合齒數太少一定會跳齒、皮帶交叉）時，畫布右上角會出現橘色的 **「一鍵修復」**：
 
 ![有錯誤時的一鍵修復](docs/images/belt-error.webp)
 
@@ -71,7 +71,7 @@ FRC Team 8725 Misty Panther 的機構設計工具箱：皮帶、鏈條、齒輪�
 
 ![修復後](docs/images/belt-fixed.webp)
 
-沒有錯誤、只有提醒（例如嚙合齒數少於建議的 6 齒）時，按鈕會變成灰色的 **「改善提醒」**。點開會在按鈕下方列出每一項提醒和建議做法，按裡面的「一鍵修改」才會直接套用；完全沒問題時按鈕不會出現。
+沒有錯誤、只有提醒（例如嚙合齒數少於建議的 6 齒）時，按鈕會變成灰色的 **「n 個可以改善的地方」**。點開會切到「結果」分頁，列出每一項提醒和建議做法，按裡面的「一鍵修改」就會自動調整。
 
 ![改善提醒](docs/images/belt-improve.webp)
 
@@ -91,12 +91,12 @@ FRC Team 8725 Misty Panther 的機構設計工具箱：皮帶、鏈條、齒輪�
 ![齒輪比計算](docs/images/ratio.webp)
 
 1. **加物件**：按「加齒輪」「加皮帶輪」「加鏈輪」新增，卡片右邊的 × 刪除。齒輪可以選 10／20／32 DP，鏈輪可以選 #25／#35；每個物件可以命名、設齒數、設成輸入或輸出、上鎖。
-2. **排連接順序**：最下面的「3. 連接順序」從輸入排到輸出。拖曳左邊的把手（或用上下按鈕）改順序，中間的選單選連接方式：齒輪咬合、皮帶、鏈條、同軸或不連接。
+2. **排連接順序**：「連接」分頁從輸入排到輸出。拖曳項目（或用上下按鈕）改順序，中間的選單選連接方式：齒輪咬合、皮帶、鏈條、同軸或不連接。
 3. **一鍵連接**：照列表順序自動選每兩個相鄰物件的連接方式（同 DP 齒輪咬合、皮帶輪用皮帶、同鏈號鏈輪用鏈條，其他同軸），並重新排位置避免重疊。
 
 ![連接順序與一鍵連接](docs/images/ratio-order.webp)
 
-連接方式不合理（例如皮帶接到齒輪、DP 不同的齒輪咬合）會直接報錯，不會算出錯的齒比。右下角顯示總減速比、輸出轉速與扭力倍率、轉向和整條傳動路徑。在畫布上也可以拖曳物件外圈移動位置，從圓心拉線連到另一個物件建立傳動。
+連接方式不合理（例如皮帶接到齒輪、DP 不同的齒輪咬合）會直接報錯，不會算出錯的齒比。畫布上方顯示總減速比、輸出轉速與扭力倍率、轉向和整條傳動路徑。在畫布上也可以拖曳物件外圈移動位置，從圓心拉線連到另一個物件建立傳動。
 
 ## 齒輪中心距
 
@@ -143,43 +143,40 @@ python3 -m http.server 8000
 ## 專案結構
 
 ```text
-index.html              HTML 外殼（skip link、側欄導覽、頁首、工作檯）
-styles/fonts.css        共用：@font-face            ← 與 Design-Docs 逐字元相同
-styles/tokens.css       共用：設計 token            ← 與 Design-Docs 逐字元相同
-styles/base.css         共用：元件層                ← 與 Design-Docs 逐字元相同
-styles/theme-light.css  白色主題（本工具專用，規範例外，說明見檔案開頭）
-styles/theme-contrast.css 對比度修正，達 WCAG AA（本工具專用，規範例外，說明見檔案開頭）
-styles/app.css          產品層：只放本工具的領域元件，不寫色碼
-src/app.js              路由、頁首、齒輪比頁、相機計數器與事件
-src/multi.js            皮帶／鏈條計算頁（表單、畫布、一鍵修復）
-src/multi-core.js       皮帶／鏈條純計算（可在 Node 測試）
-src/drive-draw.js       共用繪圖：HTD 齒形、鏈輪與鏈條、座標軸
-src/calcs.js            齒輪中心距、機構速度、重心翻倒、彈簧平衡頁
-src/calc-core.js        上面四個工具的純計算
-src/parts.js            零件清單頁
-src/home.js             首頁
-src/share.js            分享代碼編碼／解碼、複製、匯出圖片
-src/code-dialog.js      分享代碼對話框
-src/i18n.js             中／英文字典
-src/ui/                 共用：dom / toast / dialog  ← 與 Design-Docs 逐字元相同
-assets/                 共用字型、圖示、Logo；assets/icons-tools/ 是本工具的選單圖示
+index.html              HTML 外殼（跳到內容、側邊導覽）
+styles/app.css          產品層：只放 x- 前綴的本站元件
+styles/其他             共用樣式，與 Design-Docs 逐字元相同，不要改
+src/app.js              進入點：讀登記表、路由、分享代碼、語言
+src/tools/tools.json    工具登記表：新增、排序、改名、換狀態都在這裡
+src/tools/<id>/         一個工具一個資料夾：index.js 是頁面，text.js 是中英文字，其他是計算與畫布
+src/shared/drive/       皮帶與鏈條共用：幾何、一鍵修復（在 Worker 執行）、畫布、頁面
+src/shared/calc/        四個計算器共用：表單、結果、圖表、馬達資料
+src/core/               全站共用：登記表、分享代碼、存檔、上一步、畫布底座、文字
+src/home/               首頁（卡片內容來自 tools.json）
+src/ui/                 共用元件，與 Design-Docs 逐字元相同，不要改
+tests/check.mjs         純計算自我檢查
 docs/images/            README 用的截圖
 ```
+
+### 新增工具
+
+1. 建立 `src/tools/<id>/index.js`，匯出 `mount(body, { signal, shared, onHistory })`；回傳 `undo`、`redo`、`report`、`share`、`paste`、`cleanup` 中有支援的項目，頁首只會出現對應的按鈕。
+2. 在 `src/tools/tools.json` 加一筆：`id`、`route`、`module`、`group`（`tools` 或 `extra`）、`status`（`stable`、`beta`、`experimental`）、`icon`、`cover`、`share`、`title`、`summary`、`help`。
+
+導覽列、首頁卡片、網址與分享代碼都從這個檔案產生，進到該頁才會下載那個工具的程式。
 
 ### 計算依據
 
 - 皮帶節線長 = 相鄰節圓公切線 + 各輪包覆弧長。光面惰輪壓齒面 Dp = D + 2(a + ht)，壓背面 Dp = D + 2(H − a − ht)（Autodesk Inventor）。HTD-5M：ht 2.06、a(PLD) 0.5715、H 3.8 mm（MISUMI）。嚙合齒數建議 ≥ 6（Gates）。
 - 鏈輪節徑 PD = p ÷ sin(180°/N)。#25：p 6.35 mm；#35：p 9.525 mm。
 - 齒輪節徑 PD = N ÷ DP（吋），中心距 = (PD1 + PD2) ÷ 2 + 額外間隙（WCP、Team 401）。
-- 其他工具的公式與來源寫在各頁下方的「計算方法與資料來源」。
+- 其他工具的公式與來源寫在各頁「算法」或「結果」分頁。
 
 ## 一致性檢查
 
 ```bash
+node tests/check.mjs                                   # 計算、分享代碼、tools.json
 DS=<path-to>/FRC8725-Website-Design-Docs/design-system
-diff styles/tokens.css $DS/tokens/tokens.css
-diff styles/base.css   $DS/base/base.css
-diff styles/fonts.css  $DS/assets/fonts/fonts.css
-diff -r assets/icons   $DS/assets/icons
-grep -nE "#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(" styles/app.css   # 應無輸出
+node $DS/tools/ds.mjs check .                          # 設計規範，應為 0 error
+node $DS/tools/ds.mjs verify http://localhost:8000 '#/' '#/belt' '#/ratio' '#/mech' '#/counter' '#/parts'
 ```

@@ -1,0 +1,248 @@
+{
+  "tools": [
+    {
+      "id": "belt",
+      "route": "/belt",
+      "module": "belt/index.js",
+      "group": "tools",
+      "status": "stable",
+      "icon": "icon-tool-belt",
+      "cover": "assets/images/home/belt.webp",
+      "share": {
+        "kind": "B"
+      },
+      "title": {
+        "zh": "皮帶計算",
+        "en": "Belt Calculator"
+      },
+      "summary": {
+        "zh": "HTD-5M 多輪皮帶：算齒數、中心距、惰輪位置，還能一鍵修復干涉。",
+        "en": "Multi-pulley HTD-5M: belt teeth, center distance, idler position, plus one-click fix."
+      },
+      "help": {
+        "zh": "設定目標皮帶齒數或中心距，同時算出惰輪位置、中心距與皮帶長度；支援多輪、內外側與雙面皮帶。",
+        "en": "Set a target belt tooth count or center distance; idler position, center distance and length are solved together. Multi-pulley, inside/outside and double-sided belts supported."
+      },
+      "aliases": [
+        "/tension",
+        "/length",
+        "/multi"
+      ]
+    },
+    {
+      "id": "chain",
+      "route": "/chain",
+      "module": "chain/index.js",
+      "group": "tools",
+      "status": "stable",
+      "icon": "icon-tool-chain",
+      "cover": "assets/images/home/chain.webp",
+      "share": {
+        "kind": "B",
+        "when": {
+          "beltType": [
+            "chain25",
+            "chain35"
+          ]
+        }
+      },
+      "title": {
+        "zh": "鏈條計算",
+        "en": "Chain Calculator"
+      },
+      "summary": {
+        "zh": "#25／#35 滾子鏈：多鏈輪、惰輪與張緊，算出鏈節數。",
+        "en": "#25/#35 roller chain with multiple sprockets, idlers and tensioning; gives link count."
+      },
+      "help": {
+        "zh": "#25 / #35 滾子鏈條，支援多鏈輪、惰輪與張緊；以鏈節數或中心距為目標。",
+        "en": "#25 / #35 roller chain with multiple sprockets, idlers and tensioning; target link count or center distance."
+      }
+    },
+    {
+      "id": "ratio",
+      "route": "/ratio",
+      "module": "ratio/index.js",
+      "group": "tools",
+      "status": "stable",
+      "icon": "icon-tool-ratio",
+      "cover": "assets/images/home/ratio.webp",
+      "share": {
+        "kind": "G"
+      },
+      "title": {
+        "zh": "齒輪比計算",
+        "en": "Gear Ratio Calculator"
+      },
+      "summary": {
+        "zh": "把齒輪、皮帶、鏈輪串起來，算多級總減速比與轉向。",
+        "en": "Chain gears, belts and sprockets into stages for total reduction and direction."
+      },
+      "help": {
+        "zh": "在畫布上連接皮帶輪與齒輪，即時算出總齒輪比。",
+        "en": "Link pulleys and gears on the canvas to get the overall ratio live."
+      }
+    },
+    {
+      "id": "gearcd",
+      "route": "/gearcd",
+      "module": "gearcd/index.js",
+      "group": "tools",
+      "status": "stable",
+      "icon": "icon-tool-gearcd",
+      "cover": "assets/images/home/gearcd.webp",
+      "share": {
+        "kind": "C",
+        "when": {
+          "c": [
+            "gearcd"
+          ]
+        }
+      },
+      "title": {
+        "zh": "齒輪中心距",
+        "en": "Gear center distance"
+      },
+      "summary": {
+        "zh": "10／20／32DP 齒輪中心距與建議孔距，或用孔距反找齒數。",
+        "en": "10/20/32DP center distance and hole spacing, or find tooth counts from a spacing."
+      },
+      "help": {
+        "zh": "輸入兩個齒數算中心距與孔距（10 / 20 / 32 DP），或用已知孔距找能用的齒數組合。",
+        "en": "Center distance and hole spacing for two gears (10 / 20 / 32 DP), or find tooth pairs for a fixed hole spacing."
+      }
+    },
+    {
+      "id": "mech",
+      "route": "/mech",
+      "module": "mech/index.js",
+      "group": "tools",
+      "status": "beta",
+      "icon": "icon-tool-mech",
+      "cover": "assets/images/home/mech.webp",
+      "share": {
+        "kind": "C",
+        "when": {
+          "c": [
+            "mech"
+          ]
+        }
+      },
+      "title": {
+        "zh": "機構速度",
+        "en": "Mechanism speed"
+      },
+      "summary": {
+        "zh": "電梯與手臂：選馬達和減速比，看到位時間、保持電流和最快齒比。",
+        "en": "Elevators and arms: pick motor and ratio, see travel time, hold current and fastest ratio."
+      },
+      "help": {
+        "zh": "選馬達、顆數、減速比，算到位時間、保持電流與出力餘裕，並找最快的齒比。",
+        "en": "Pick motor, count and reduction to get time to target, holding current and margin, and the fastest ratio."
+      }
+    },
+    {
+      "id": "tip",
+      "route": "/tip",
+      "module": "tip/index.js",
+      "group": "tools",
+      "status": "beta",
+      "icon": "icon-tool-tip",
+      "cover": "assets/images/home/tip.webp",
+      "share": {
+        "kind": "C",
+        "when": {
+          "c": [
+            "tip"
+          ]
+        }
+      },
+      "title": {
+        "zh": "重心與翻倒",
+        "en": "CG & tipping"
+      },
+      "summary": {
+        "zh": "粗估重心高度，算全速放開搖桿煞車時會不會翻車，給限流、斜率與電壓建議。",
+        "en": "Estimate CG height and check whether releasing the stick at full speed tips the robot; get limit, ramp and voltage advice."
+      },
+      "help": {
+        "zh": "粗估重心高度，算出不翻車的最大加減速度，再比對底盤馬達、齒比與電壓。",
+        "en": "Estimate CG height, get the max acceleration before tipping, and check drivetrain motor, ratio and voltage."
+      }
+    },
+    {
+      "id": "spring",
+      "route": "/spring",
+      "module": "spring/index.js",
+      "group": "tools",
+      "status": "beta",
+      "icon": "icon-tool-spring",
+      "cover": "assets/images/home/spring.webp",
+      "share": {
+        "kind": "C",
+        "when": {
+          "c": [
+            "spring"
+          ]
+        }
+      },
+      "title": {
+        "zh": "彈簧平衡",
+        "en": "Spring balance"
+      },
+      "summary": {
+        "zh": "手臂氣彈簧、電梯恆力彈簧要多大力，平衡後馬達省多少。",
+        "en": "Gas spring for arms and constant-force spring for elevators, and how much the motor saves."
+      },
+      "help": {
+        "zh": "手臂氣彈簧與電梯恆力彈簧：算需要多大的力、幾顆，以及平衡後剩下的力矩。",
+        "en": "Arm gas springs and elevator constant-force springs: required force, count and leftover torque."
+      }
+    },
+    {
+      "id": "counter",
+      "route": "/counter",
+      "module": "counter/index.js",
+      "group": "tools",
+      "status": "experimental",
+      "icon": "icon-tool-counter",
+      "cover": "assets/images/home/counter.webp",
+      "share": null,
+      "title": {
+        "zh": "齒輪齒數計數器",
+        "en": "Gear Tooth Counter"
+      },
+      "summary": {
+        "zh": "用相機或照片辨識齒輪輪廓並計算齒數。",
+        "en": "Detect a gear outline from the camera or a photo and count its teeth."
+      },
+      "help": {
+        "zh": "實驗中：用相機或照片估算齒輪齒數，結果請自行核對。",
+        "en": "Experimental: estimate gear tooth count from a camera or photo; double-check results."
+      }
+    },
+    {
+      "id": "parts",
+      "route": "/parts",
+      "module": "parts/index.js",
+      "group": "extra",
+      "status": "stable",
+      "icon": "icon-tool-parts",
+      "cover": "assets/images/home/parts.webp",
+      "share": null,
+      "title": {
+        "zh": "零件清單",
+        "en": "Parts List"
+      },
+      "summary": {
+        "zh": "貼上好幾個分享代碼，列出每個配置用到的零件與合併總表。",
+        "en": "Paste several share codes to list each setup's parts and a combined total."
+      },
+      "help": {
+        "zh": "貼上好幾個分享代碼，列出每個配置用到的零件與數量，再合併成總表。",
+        "en": "Paste several share codes to list the parts each setup uses and a combined total."
+      },
+      "acceptsCodes": true
+    }
+  ]
+}

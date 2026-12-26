@@ -41,14 +41,38 @@
   --duration-fast: 120ms;
   --duration-normal: 150ms;
   --duration-layout: 180ms;
+  --duration-rail: 280ms;
   --focus-ring: 0 0 0 2px var(--color-info);
   --shadow-floating: 0 4px 20px rgb(0 0 0 / 35%);
+}
+
+/* 淺色主題：只換顏色與陰影，其他 token 兩個主題共用。沒有 data-theme 時為深色。 */
+:root[data-theme="light"] {
+  --color-bg: #f4f4f2;
+  --color-surface-1: #fff;
+  --color-surface-2: #ecece8;
+  --color-border-soft: #d9d9d6;
+  --color-border: #b4b4ae;
+  --color-text: #161616;
+  --color-text-muted: #5c5c5c;
+  --color-primary-hover: #a8432d;
+  --color-info: #1f5fbf;
+  --color-info-text: #1a4f9f;
+  --color-info-surface: rgb(31 95 191 / 8%);
+  --color-info-surface-strong: rgb(31 95 191 / 16%);
+  --color-info-border: rgb(31 95 191 / 30%);
+  --color-success: #17692f;
+  --color-warning: #7d4a00;
+  --color-danger: #b3261e;
+  --color-backdrop: rgb(0 0 0 / 40%);
+  --shadow-floating: 0 4px 20px rgb(0 0 0 / 16%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: 1ms !important;
+    transition-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
